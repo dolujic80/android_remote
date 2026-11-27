@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Android Remote</string>
+    <string name="accessibility_label">Android Remote control</string>
+    <string name="accessibility_description">Lets a controller you have connected with the Android Remote password tap, swipe, type and press Back/Home on this device while screen sharing is on. It does not collect or send any data on its own.</string>
+</resources>

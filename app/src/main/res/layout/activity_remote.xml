@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/videoContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <SurfaceView
+            android:id="@+id/video"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:layout_gravity="center" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="24dp"
+            android:textAppearance="@android:style/TextAppearance.Material.Subhead"
+            android:textColor="#DDFFFFFF" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/textBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#FF202322"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:visibility="gone">
+        <EditText
+            android:id="@+id/textInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Type to send to the remote device"
+            android:imeOptions="actionSend|flagNoExtractUi"
+            android:inputType="text"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#88FFFFFF" />
+        <ImageButton
+            android:id="@+id/btnBackspace"
+            style="@style/NavButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_weight="0"
+            android:contentDescription="Backspace"
+            android:src="@drawable/ic_backspace" />
+        <ImageButton
+            android:id="@+id/btnEnter"
+            style="@style/NavButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_weight="0"
+            android:contentDescription="Enter"
+            android:src="@drawable/ic_enter" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@color/nav_bar"
+        android:orientation="horizontal">
+        <ImageButton android:id="@+id/btnBack" style="@style/NavButton" android:contentDescription="Back" android:src="@drawable/ic_nav_back" />
+        <ImageButton android:id="@+id/btnHome" style="@style/NavButton" android:contentDescription="Home" android:src="@drawable/ic_nav_home" />
+        <ImageButton android:id="@+id/btnRecents" style="@style/NavButton" android:contentDescription="Recent apps" android:src="@drawable/ic_nav_recents" />
+        <ImageButton android:id="@+id/btnKeyboard" style="@style/NavButton" android:contentDescription="Keyboard" android:src="@drawable/ic_keyboard" />
+        <ImageButton android:id="@+id/btnMore" style="@style/NavButton" android:contentDescription="More actions" android:src="@drawable/ic_more" />
+    </LinearLayout>
+</LinearLayout>
