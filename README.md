@@ -5,6 +5,7 @@ View and control one Android device from another, like scrcpy but phone-to-phone
 - Live H.264 screen streaming (hardware encode and decode, about 50–150 ms on Wi-Fi)
 - Touch control: tap, long-press, swipe, scroll, pinch and other multi-touch gestures, long-press-and-drag
 - Back / Home / Recents buttons, plus notifications, quick settings, volume, wake, lock, power menu and screenshot
+- Unattended mode: starts at boot without the capture prompt, set up on the phone itself with no PC needed
 - Typing into the focused text field on the remote device, from the soft keyboard or a hardware keyboard
 - Finds nearby devices automatically (mDNS), or you can add any address by hand (VPN, port forward)
 - Encrypted and password-protected: AES-256-GCM, with keys derived from the password through PBKDF2
@@ -28,18 +29,20 @@ A notification stays up while sharing, and it has a **Stop** button.
 
 ### Unattended mode (no prompt, starts by itself)
 
-Android normally asks for approval every time screen capture starts. You can approve it permanently **once**, over ADB:
+Android normally asks for approval every time screen capture starts. ADB can approve it permanently, and the app can do that for you **without a PC** (Android 11+):
 
-1. On the host, turn on *Developer options → USB debugging* and connect it to a PC with [platform-tools](https://developer.android.com/tools/releases/platform-tools).
-2. Run this (the app's **Copy ADB command** button copies it):
-   ```
-   adb shell appops set com.androidremote PROJECT_MEDIA allow
-   ```
-   The grant survives reboots. You can turn USB debugging off afterwards.
-   No PC? On Android 11+ you can do it from another phone with an ADB app over *Wireless debugging*.
-3. In the app, make sure **Allow remote control** is on. The accessibility service is also what lets the app start sharing in the background.
-4. Tap **Battery settings** and let the app run unrestricted.
-5. Tick **Share automatically, without anyone at this device**.
+1. Connect the host to Wi-Fi and turn on Developer options (*Settings → About phone →* tap *Build number* 7 times).
+2. In the app, tap **Set up on this phone (no PC needed)** → **Start**. Developer options opens.
+3. Turn on **Wireless debugging**, tap it, then **Pair device with pairing code**.
+4. Leave the code on screen, pull down the **Android Remote setup** notification, tap **Enter pairing code** and type it.
+5. When the notification says **Done**, turn Wireless debugging off again.
+
+In one go, this grants screen capture without the prompt, turns on the remote-control accessibility service (no "restricted setting" hurdle), removes battery restrictions and enables unattended mode.
+
+**With a PC instead (any Android 8+):** turn on USB debugging, then run the command below (**Copy ADB command** copies it). After that, turn on **Allow remote control**, open **Battery settings** and allow unrestricted use, then tick **Share automatically, without anyone at this device**.
+```
+adb shell appops set com.androidremote PROJECT_MEDIA allow
+```
 
 From then on, sharing starts at boot, restarts within about 30 seconds if it stops, and never shows a prompt. Stopping it yourself (notification **Stop** or the app's button) pauses it until you start it again or reboot.
 

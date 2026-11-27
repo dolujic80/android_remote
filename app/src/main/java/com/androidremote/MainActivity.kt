@@ -30,6 +30,7 @@ import com.androidremote.client.Discovery
 import com.androidremote.client.FoundDevice
 import com.androidremote.client.RemoteActivity
 import com.androidremote.client.SavedDevice
+import com.androidremote.host.AdbSetupService
 import com.androidremote.host.HostSettings
 import com.androidremote.host.RemoteInputService
 import com.androidremote.host.ScreenShareService
@@ -93,6 +94,10 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Copied: ${Unattended.adbCommand(this)}", Toast.LENGTH_LONG).show()
         }
         findViewById<View>(R.id.batteryButton).setOnClickListener { openBatterySettings() }
+        findViewById<View>(R.id.adbSetup).apply {
+            visibility = if (Build.VERSION.SDK_INT >= 30) View.VISIBLE else View.GONE
+            setOnClickListener { showAdbSetup() }
+        }
 
         shareButton.setOnClickListener {
             if (ScreenShareService.running) ScreenShareService.stop(this) else startSharing()
@@ -178,7 +183,11 @@ class MainActivity : Activity() {
         fun mark(ok: Boolean) = if (ok) "✓" else "✗"
         unattendedStatus.text = buildString {
             append("${mark(granted)} Screen capture pre-approved")
-            if (!granted) append(" — connect to a PC once and run:\n    ${Unattended.adbCommand(this@MainActivity)}")
+            if (!granted) {
+                append(if (Build.VERSION.SDK_INT >= 30) " — tap “Set up on this phone”, or from a PC run:"
+                else " — connect to a PC once and run:")
+                append("\n    ${Unattended.adbCommand(this@MainActivity)}")
+            }
             append("\n${mark(enabled)} Remote control (accessibility) on — also used to auto-start")
             append("\n${mark(battery)} Battery optimization off for this app")
             if (settings.unattended) {
@@ -186,6 +195,43 @@ class MainActivity : Activity() {
                 else "\nUnattended mode is on but can't work until the ✗ items are fixed.")
                 append(" After a reboot, a PIN/pattern-locked phone must be unlocked once.")
             }
+        }
+    }
+
+    private fun showAdbSetup() {
+        AlertDialog.Builder(this)
+            .setTitle("Set up unattended access")
+            .setMessage(
+                "This uses Android's Wireless debugging to give the app, once, the permissions that " +
+                "normally need a PC: screen capture without the prompt, remote control and no battery limits.\n\n" +
+                "1. Connect to Wi-Fi.\n" +
+                "2. Developer options must be on (Settings → About phone → tap Build number 7 times).\n" +
+                "3. In Developer options, turn on Wireless debugging, tap on it, then tap “Pair device with pairing code”.\n" +
+                "4. Keep that code on screen, pull down the Android Remote notification, tap “Enter pairing code” and type it.\n\n" +
+                "When it says Done, you can turn Wireless debugging off again."
+            )
+            .setPositiveButton("Start") { _, _ -> startAdbSetup() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startAdbSetup() {
+        if (Build.VERSION.SDK_INT < 30) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS_SETUP)
+            return
+        }
+        AdbSetupService.start(this)
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                    .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+            )
+        } catch (e: Exception) {
+            Toast.makeText(this, "Turn on Developer options first: tap Build number 7 times.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
     }
 
@@ -226,6 +272,10 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         // Sharing works without the notification permission; we just asked once.
         if (requestCode == REQ_NOTIFICATIONS) requestCapture()
+        if (requestCode == REQ_NOTIFICATIONS_SETUP) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startAdbSetup()
+            else Toast.makeText(this, "Setup needs notifications: the pairing code is typed into one.", Toast.LENGTH_LONG).show()
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -392,5 +442,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_CAPTURE = 1
         private const val REQ_NOTIFICATIONS = 2
+        private const val REQ_NOTIFICATIONS_SETUP = 3
     }
 }
