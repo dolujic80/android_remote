@@ -130,6 +130,37 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="Keep screen on while a controller is connected" />
+
+            <TextView style="@style/Label" android:text="UNATTENDED ACCESS" />
+            <CheckBox
+                android:id="@+id/unattended"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Share automatically, without anyone at this device" />
+            <TextView
+                android:id="@+id/unattendedStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="4dp"
+                android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/copyAdb"
+                    style="@android:style/Widget.Material.Button.Borderless.Colored"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Copy ADB command" />
+                <Button
+                    android:id="@+id/batteryButton"
+                    style="@android:style/Widget.Material.Button.Borderless.Colored"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Battery settings" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

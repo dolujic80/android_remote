@@ -26,6 +26,26 @@ Get the APK from the **Build APK** GitHub Actions run (artifact `AndroidRemote-a
 
 A notification stays up while sharing, and it has a **Stop** button.
 
+### Unattended mode (no prompt, starts by itself)
+
+Android normally asks for approval every time screen capture starts. You can approve it permanently **once**, over ADB:
+
+1. On the host, turn on *Developer options → USB debugging* and connect it to a PC with [platform-tools](https://developer.android.com/tools/releases/platform-tools).
+2. Run this (the app's **Copy ADB command** button copies it):
+   ```
+   adb shell appops set com.androidremote PROJECT_MEDIA allow
+   ```
+   The grant survives reboots. You can turn USB debugging off afterwards.
+   No PC? On Android 11+ you can do it from another phone with an ADB app over *Wireless debugging*.
+3. In the app, make sure **Allow remote control** is on. The accessibility service is also what lets the app start sharing in the background.
+4. Tap **Battery settings** and let the app run unrestricted.
+5. Tick **Share automatically, without anyone at this device**.
+
+From then on, sharing starts at boot, restarts within about 30 seconds if it stops, and never shows a prompt. Stopping it yourself (notification **Stop** or the app's button) pauses it until you start it again or reboot.
+
+- A phone locked with a PIN, pattern or password must be **unlocked once after each reboot**. Android keeps apps' storage encrypted until then. After that, it works with the screen locked: wake it with **⋮ → Wake screen** and enter the PIN by tapping the remote keypad.
+- The ADB grant is an AOSP mechanism that works on Android 8–13. It is expected, but not yet confirmed, to work on 14+ and on every manufacturer's Android version. The app shows a ✓ when the grant is active.
+
 ## Control it (controller)
 
 1. Open **Android Remote** on the other device.
@@ -42,7 +62,7 @@ Put both devices on the same VPN (Tailscale, ZeroTier or WireGuard all work well
 
 ## Limitations (Android platform rules)
 
-- **The screen-capture prompt must be accepted on the host each time sharing starts.** Android doesn't let any app capture the screen unattended without root or ADB.
+- Without the one-time ADB grant (see *Unattended mode*), the screen-capture prompt must be accepted on the host each time sharing starts.
 - Gestures are replayed when the finger lifts, so a long drag shows up on the host as soon as you release. Taps and swipes feel immediate.
 - Apps that block screenshots (banking, DRM video) show as black.
 - If the host's screen turns off, the stream is black. Use **⋮ → Wake screen**. If the host has a secure lock screen, it has to be unlocked to be controlled.

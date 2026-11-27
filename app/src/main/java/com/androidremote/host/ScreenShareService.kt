@@ -65,6 +65,7 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            Unattended.stoppedByUser = true
             stopSelf()
             return START_NOT_STICKY
         }
@@ -228,6 +229,8 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
         releaseAwakeLock()
         handlerThread.quitSafely()
         notifyState()
+        // Sharing ended without the user asking (system stop, crash, rotation failure): restart it.
+        if (settings.unattended && !Unattended.stoppedByUser) RemoteInputService.instance?.scheduleCheck(5_000)
         super.onDestroy()
     }
 

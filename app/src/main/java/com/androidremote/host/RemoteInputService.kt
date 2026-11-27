@@ -2,8 +2,11 @@ package com.androidremote.host
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Path
 import android.graphics.Point
 import android.hardware.display.DisplayManager
@@ -27,12 +30,38 @@ class RemoteInputService : AccessibilityService() {
 
     private val main = Handler(Looper.getMainLooper())
 
+    // Unattended mode watchdog: this service is kept alive by the system and is allowed to start
+    // activities from the background, so it is the one that (re)starts screen sharing.
+    private val watchdog = object : Runnable {
+        override fun run() {
+            Unattended.ensureRunning(this@RemoteInputService)
+            main.postDelayed(this, WATCHDOG_INTERVAL_MS)
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = scheduleCheck(1_000)
+    }
+
+    fun scheduleCheck(delayMs: Long) {
+        main.postDelayed({ Unattended.ensureRunning(this) }, delayMs)
+    }
+
     override fun onServiceConnected() {
         instance = this
         ScreenShareService.instance?.onControlAvailabilityChanged()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenReceiver, filter)
+        main.postDelayed(watchdog, 3_000)
     }
 
     override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         if (instance === this) instance = null
         ScreenShareService.instance?.onControlAvailabilityChanged()
         super.onDestroy()
@@ -185,6 +214,8 @@ class RemoteInputService : AccessibilityService() {
     }
 
     companion object {
+        private const val WATCHDOG_INTERVAL_MS = 30_000L
+
         @Volatile var instance: RemoteInputService? = null
             private set
 

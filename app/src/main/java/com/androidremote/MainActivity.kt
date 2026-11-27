@@ -3,6 +3,8 @@ package com.androidremote
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
@@ -31,6 +33,7 @@ import com.androidremote.client.SavedDevice
 import com.androidremote.host.HostSettings
 import com.androidremote.host.RemoteInputService
 import com.androidremote.host.ScreenShareService
+import com.androidremote.host.Unattended
 import com.androidremote.net.Protocol
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -50,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var controlButton: Button
     private lateinit var nearbyList: LinearLayout
     private lateinit var savedList: LinearLayout
+    private lateinit var unattendedStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +70,29 @@ class MainActivity : Activity() {
         controlButton = findViewById(R.id.controlButton)
         nearbyList = findViewById(R.id.nearbyList)
         savedList = findViewById(R.id.savedList)
+        unattendedStatus = findViewById(R.id.unattendedStatus)
+        findViewById<CheckBox>(R.id.unattended).apply {
+            isChecked = settings.unattended
+            setOnCheckedChangeListener { _, checked ->
+                settings.unattended = checked
+                if (checked) {
+                    Unattended.stoppedByUser = false
+                    if (!Unattended.isCaptureGranted(this@MainActivity)) {
+                        Toast.makeText(this@MainActivity, "Run the ADB command first (see below).", Toast.LENGTH_LONG).show()
+                    } else if (!RemoteInputService.isEnabled(this@MainActivity)) {
+                        Toast.makeText(this@MainActivity, "Also allow remote control (accessibility).", Toast.LENGTH_LONG).show()
+                    }
+                    Unattended.ensureRunning(this@MainActivity)
+                }
+                renderHost()
+            }
+        }
+        findViewById<View>(R.id.copyAdb).setOnClickListener {
+            getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("ADB command", Unattended.adbCommand(this)))
+            Toast.makeText(this, "Copied: ${Unattended.adbCommand(this)}", Toast.LENGTH_LONG).show()
+        }
+        findViewById<View>(R.id.batteryButton).setOnClickListener { openBatterySettings() }
 
         shareButton.setOnClickListener {
             if (ScreenShareService.running) ScreenShareService.stop(this) else startSharing()
@@ -145,6 +172,34 @@ class MainActivity : Activity() {
         else "View only. To allow controlling this device, turn on “Android Remote” under Accessibility." +
             " On Android 13+, if it is greyed out: App info → ⋮ → Allow restricted settings."
         controlButton.text = if (enabled) "Accessibility settings" else "Allow remote control"
+
+        val granted = Unattended.isCaptureGranted(this)
+        val battery = Unattended.isIgnoringBatteryOptimizations(this)
+        fun mark(ok: Boolean) = if (ok) "✓" else "✗"
+        unattendedStatus.text = buildString {
+            append("${mark(granted)} Screen capture pre-approved")
+            if (!granted) append(" — connect to a PC once and run:\n    ${Unattended.adbCommand(this@MainActivity)}")
+            append("\n${mark(enabled)} Remote control (accessibility) on — also used to auto-start")
+            append("\n${mark(battery)} Battery optimization off for this app")
+            if (settings.unattended) {
+                append(if (granted && enabled) "\nSharing starts at boot and restarts if it stops."
+                else "\nUnattended mode is on but can't work until the ✗ items are fixed.")
+                append(" After a reboot, a PIN/pattern-locked phone must be unlocked once.")
+            }
+        }
+    }
+
+    private fun openBatterySettings() {
+        try {
+            if (!Unattended.isIgnoringBatteryOptimizations(this)) {
+                @Suppress("BatteryLife")
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            } else {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     private fun startSharing() {
@@ -179,6 +234,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
+                Unattended.stoppedByUser = false
                 ScreenShareService.start(this, resultCode, data)
                 shareStatus.text = "Starting…"
             } else {

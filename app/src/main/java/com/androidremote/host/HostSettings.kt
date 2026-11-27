@@ -28,6 +28,11 @@ class HostSettings(context: Context) {
         get() = prefs.getInt("fps", 30)
         set(value) = prefs.edit().putInt("fps", value).apply()
 
+    /** Start sharing automatically (needs the one-time ADB grant, see [Unattended]). */
+    var unattended: Boolean
+        get() = prefs.getBoolean("unattended", false)
+        set(value) = prefs.edit().putBoolean("unattended", value).apply()
+
     var keepAwake: Boolean
         get() = prefs.getBoolean("keepAwake", true)
         set(value) = prefs.edit().putBoolean("keepAwake", value).apply()
