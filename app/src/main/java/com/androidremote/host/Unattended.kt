@@ -20,6 +20,9 @@ object Unattended {
     private const val TAG = "Unattended"
     private const val OP_PROJECT_MEDIA = "android:project_media"
 
+    /** Intent extra a setup tool uses to switch unattended mode on once the capture grant is in place. */
+    const val EXTRA_ENABLE = "enable_unattended"
+
     /** Set when the user explicitly stops sharing; cleared when they start it again or reboot. */
     @Volatile var stoppedByUser = false
 

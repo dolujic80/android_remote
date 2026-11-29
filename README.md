@@ -39,6 +39,15 @@ Android normally asks for approval every time screen capture starts. ADB can app
 
 In one go, this grants screen capture without the prompt, turns on the remote-control accessibility service (no "restricted setting" hurdle), removes battery restrictions and enables unattended mode.
 
+**From another phone over a USB cable (any Android 8+, no PC, no Wireless debugging):** this is the route for older phones.
+1. On the phone to be set up: install Android Remote, turn on Developer options and **USB debugging**.
+2. On the second phone (any phone with Android Remote and USB host support): plug an **OTG adapter** into it, then connect the first phone's USB cable to the adapter.
+3. On the second phone open Android Remote → **Set up ANOTHER phone by USB cable (OTG)**. When it finds the phone, tap the button and allow USB access.
+4. On the first phone tap **Allow** on "Allow USB debugging?" (tick *Always allow*).
+5. When it says **Done**, unplug. The first phone now starts sharing by itself, with remote control on and no battery limits.
+
+This does the same as the one-off ADB command, from your second phone.
+
 **With a PC instead (any Android 8+):** turn on USB debugging, then run the command below (**Copy ADB command** copies it). After that, turn on **Allow remote control**, open **Battery settings** and allow unrestricted use, then tick **Share automatically, without anyone at this device**.
 ```
 adb shell appops set com.androidremote PROJECT_MEDIA allow
@@ -47,6 +56,7 @@ adb shell appops set com.androidremote PROJECT_MEDIA allow
 From then on, sharing starts at boot, restarts within about 30 seconds if it stops, and never shows a prompt. Stopping it yourself (notification **Stop** or the app's button) pauses it until you start it again or reboot.
 
 - A phone locked with a PIN, pattern or password must be **unlocked once after each reboot**. Android keeps apps' storage encrypted until then. After that, it works with the screen locked: wake it with **⋮ → Wake screen** and enter the PIN by tapping the remote keypad.
+- Phones that are far apart, or without an OTG adapter, can use the PC route below.
 - The ADB grant is an AOSP mechanism that works on Android 8–13. It is expected, but not yet confirmed, to work on 14+ and on every manufacturer's Android version. The app shows a ✓ when the grant is active.
 
 ## Control it (controller)
@@ -93,6 +103,7 @@ Requires JDK 17+ and the Android SDK (platform 35).
 |---|---|
 | `MediaProjection` → `VirtualDisplay` → `MediaCodec` H.264 encoder | `MediaCodec` decoder → `SurfaceView` |
 | `StreamServer` (TCP, mDNS advertised) | `RemoteConnection`, `Discovery` (NSD) |
+| `usbadb/` — ADB host over USB (OTG) used to set up another phone | |
 | `RemoteInputService` (AccessibilityService) injects gestures via `dispatchGesture`, keys and text via node actions | `GestureRecorder` records normalised multi-touch strokes |
 
 Protocol details are in `net/Protocol.kt` and `net/SecureChannel.kt`.

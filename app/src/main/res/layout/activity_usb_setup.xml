@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Set up another phone by USB cable"
+            android:textAppearance="@android:style/TextAppearance.Material.Headline"
+            android:textColor="@color/text_primary" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Gives the other phone, once, the permissions that normally need a PC: screen sharing without the prompt, remote control and no battery limits. It only needs USB debugging."
+            android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+        <TextView
+            android:id="@+id/usbStatus"
+            style="@style/Card"
+            android:layout_marginTop="16dp"
+            android:lineSpacingExtra="4dp"
+            android:textAppearance="@android:style/TextAppearance.Material.Body1"
+            android:textColor="@color/text_primary" />
+        <Button
+            android:id="@+id/usbStart"
+            style="@android:style/Widget.Material.Button.Colored"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</ScrollView>

@@ -36,6 +36,7 @@ import com.androidremote.host.RemoteInputService
 import com.androidremote.host.ScreenShareService
 import com.androidremote.host.Unattended
 import com.androidremote.net.Protocol
+import com.androidremote.usbadb.UsbSetupActivity
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -88,12 +89,17 @@ class MainActivity : Activity() {
                 renderHost()
             }
         }
+        handleSetupIntent(intent)
         findViewById<View>(R.id.copyAdb).setOnClickListener {
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("ADB command", Unattended.adbCommand(this)))
             Toast.makeText(this, "Copied: ${Unattended.adbCommand(this)}", Toast.LENGTH_LONG).show()
         }
         findViewById<View>(R.id.batteryButton).setOnClickListener { openBatterySettings() }
+        findViewById<View>(R.id.usbSetup).apply {
+            visibility = if (packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)) View.VISIBLE else View.GONE
+            setOnClickListener { startActivity(Intent(this@MainActivity, UsbSetupActivity::class.java)) }
+        }
         findViewById<View>(R.id.adbSetup).apply {
             visibility = if (Build.VERSION.SDK_INT >= 30) View.VISIBLE else View.GONE
             setOnClickListener { showAdbSetup() }
@@ -196,6 +202,24 @@ class MainActivity : Activity() {
                 append(" After a reboot, a PIN/pattern-locked phone must be unlocked once.")
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSetupIntent(intent)
+    }
+
+    /** Sent by a USB/ADB setup from another phone once it has granted screen capture. */
+    private fun handleSetupIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(Unattended.EXTRA_ENABLE, false) != true) return
+        intent.removeExtra(Unattended.EXTRA_ENABLE)
+        // Ignored unless the ADB grant is really in place, so a normal app can't switch this on.
+        if (!Unattended.isCaptureGranted(this)) return
+        settings.unattended = true
+        Unattended.stoppedByUser = false
+        findViewById<CheckBox>(R.id.unattended).isChecked = true
+        Unattended.ensureRunning(this)
     }
 
     private fun showAdbSetup() {
