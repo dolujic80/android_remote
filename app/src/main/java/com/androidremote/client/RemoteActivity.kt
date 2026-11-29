@@ -19,13 +19,19 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.text.InputType
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.FrameLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import com.androidremote.R
 import com.androidremote.net.Protocol
+import com.androidremote.net.Unlock
 
 class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Callback {
 
@@ -229,6 +235,76 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
         if (connection != null) action(Protocol.ACTION_BACK) else super.onBackPressed()
     }
 
+    // ---- Unlocking the remote phone (its lock screen is hidden from sharing, so it is entered blind) ----
+
+    private fun unlockNow() {
+        val saved = DeviceStore(this).find(host, port)?.unlock.orEmpty()
+        if (saved.length < 3) showUnlockDialog() else sendUnlock(saved)
+    }
+
+    private fun sendUnlock(encoded: String) {
+        val kind = if (encoded.startsWith("P:")) Unlock.KIND_PATTERN else Unlock.KIND_PIN
+        connection?.sendUnlock(kind, encoded.substring(2))
+        Toast.makeText(this, "Unlocking…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showUnlockDialog() {
+        val dp = resources.displayMetrics.density
+        val pad = PatternPadView(this)
+        val pin = EditText(this).apply {
+            hint = "PIN"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            visibility = View.GONE
+        }
+        val patternId = View.generateViewId()
+        val pinId = View.generateViewId()
+        val modes = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            addView(RadioButton(this@RemoteActivity).apply { text = "Pattern"; id = patternId })
+            addView(RadioButton(this@RemoteActivity).apply { text = "PIN"; id = pinId })
+            check(patternId)
+            setOnCheckedChangeListener { _, id ->
+                pad.visibility = if (id == patternId) View.VISIBLE else View.GONE
+                pin.visibility = if (id == pinId) View.VISIBLE else View.GONE
+            }
+        }
+        val remember = CheckBox(this).apply { text = "Remember on this phone"; isChecked = true }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
+            addView(TextView(this@RemoteActivity).apply {
+                text = "Enter the lock of the REMOTE phone. It is sent encrypted and never stored on that phone."
+            })
+            addView(modes)
+            addView(pad)
+            addView(pin)
+            addView(remember)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Unlock the remote phone")
+            .setView(form)
+            .setPositiveButton("Unlock", null)
+            .setNeutralButton("Clear", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { pad.clear(); pin.text.clear() }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val isPattern = modes.checkedRadioButtonId == patternId
+            val kind = if (isPattern) Unlock.KIND_PATTERN else Unlock.KIND_PIN
+            val secret = if (isPattern) pad.pattern else pin.text.toString()
+            if (!Unlock.isValid(kind, secret)) {
+                Toast.makeText(this, if (isPattern) "Draw at least 4 dots." else "Enter 4 to 16 digits.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val encoded = (if (isPattern) "P:" else "N:") + secret
+            val store = DeviceStore(this)
+            store.find(host, port)?.let { store.save(it.copy(unlock = if (remember.isChecked) encoded else "")) }
+            dialog.dismiss()
+            sendUnlock(encoded)
+        }
+    }
+
     private fun showMoreMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         val items = listOf(
@@ -237,6 +313,8 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
             "Volume up" to { action(Protocol.ACTION_VOLUME_UP) },
             "Volume down" to { action(Protocol.ACTION_VOLUME_DOWN) },
             "Wake screen" to { action(Protocol.ACTION_WAKE) },
+            "Unlock phone" to { unlockNow() },
+            "Set unlock pattern/PIN…" to { showUnlockDialog() },
             "Lock screen" to { action(Protocol.ACTION_LOCK_SCREEN) },
             "Power menu" to { action(Protocol.ACTION_POWER_DIALOG) },
             "Take screenshot" to { action(Protocol.ACTION_SCREENSHOT) },

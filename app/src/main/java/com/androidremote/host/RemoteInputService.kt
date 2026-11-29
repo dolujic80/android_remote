@@ -2,6 +2,7 @@ package com.androidremote.host
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -9,17 +10,20 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Path
 import android.graphics.Point
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.androidremote.net.Protocol
 import com.androidremote.net.Stroke
+import com.androidremote.net.Unlock
 import kotlin.math.hypot
 
 /**
@@ -136,6 +140,125 @@ class RemoteInputService : AccessibilityService() {
             }
         }, null)
         return true
+    }
+
+    // ---- Unlocking a PIN/pattern lock ----
+    // The unlock screen is invisible to screen sharing, so we operate it blind: find its views through
+    // the accessibility tree where possible, and fall back to typical positions otherwise.
+
+    private class UnlockStep(val diagnosis: String, val durationMs: Long)
+
+    fun unlock(kind: Int, secret: String, report: (String) -> Unit) {
+        main.post {
+            val keyguard = getSystemService(KeyguardManager::class.java)
+            if (!keyguard.isDeviceLocked) {
+                report("The phone is already unlocked.")
+                return@post
+            }
+            report("Unlocking…")
+            wakeForUnlock()
+            main.postDelayed({ swipeUpFromBottom() }, 700)
+            main.postDelayed({
+                val step = if (kind == Unlock.KIND_PATTERN) drawPattern(secret) else enterPin(secret)
+                main.postDelayed({
+                    report(if (keyguard.isDeviceLocked) "Still locked. ${step.diagnosis}" else "Unlocked.")
+                }, step.durationMs + 1500)
+            }, 1900)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeForUnlock() {
+        getSystemService(PowerManager::class.java).newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "AndroidRemote:unlock"
+        ).acquire(8_000)
+    }
+
+    private fun swipeUpFromBottom() {
+        val size = screenSize()
+        val path = Path().apply {
+            moveTo(size.x / 2f, size.y * 0.85f)
+            lineTo(size.x / 2f, size.y * 0.30f)
+        }
+        dispatchGesture(
+            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 300)).build(), null, null
+        )
+    }
+
+    /** First node (searching every window, including the lock screen) that matches [predicate]. */
+    private fun findNode(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow))
+        val queue = ArrayDeque<AccessibilityNodeInfo>(roots)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 3000) {
+            val node = queue.removeFirst()
+            if (predicate(node)) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.addLast(it) }
+        }
+        return null
+    }
+
+    private fun drawPattern(secret: String): UnlockStep {
+        val size = screenSize()
+        val view = findNode { it.className?.contains("PatternView", ignoreCase = true) == true }
+        val rect = Rect()
+        view?.getBoundsInScreen(rect)
+        val box: FloatArray
+        val diagnosis: String
+        if (view != null && rect.width() > 100 && rect.height() > 100) {
+            box = floatArrayOf(rect.left.toFloat(), rect.top.toFloat(), rect.width().toFloat(), rect.height().toFloat())
+            diagnosis = "Found the pattern area. Is the pattern right?"
+        } else {
+            val side = size.x * 0.75f
+            box = floatArrayOf((size.x - side) / 2f, size.y * 0.42f, side, side)
+            diagnosis = "Couldn't find the pattern area on this phone, so its position was guessed."
+        }
+        val points = Unlock.patternPoints(box[0], box[1], box[2], box[3], secret)
+        val path = Path()
+        points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+        val duration = 300L + 140L * points.size
+        dispatchGesture(
+            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build(), null, null
+        )
+        return UnlockStep(diagnosis, duration)
+    }
+
+    private fun enterPin(secret: String): UnlockStep {
+        val keysFound = secret.toSet().count { digit -> findKey(digit.toString()) != null }
+        secret.forEachIndexed { i, digit -> main.postDelayed({ pressKeyNode(digit.toString()) }, i * 250L) }
+        main.postDelayed({ pressNamedKey() }, secret.length * 250L + 150)
+        val diagnosis = if (keysFound == 0) "Couldn't find the PIN keys on this phone's unlock screen."
+        else "PIN entered. Is the PIN right?"
+        return UnlockStep(diagnosis, secret.length * 250L + 300)
+    }
+
+    private fun findKey(label: String) = findNode {
+        it.text?.toString() == label || it.contentDescription?.toString() == label
+    }
+
+    private fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var n: AccessibilityNodeInfo? = node
+        while (n != null && !n.isClickable) n = n.parent
+        return n
+    }
+
+    private fun pressKeyNode(label: String) = pressNode(findKey(label))
+
+    /** The confirm key, when this lock screen has one ("Enter", "OK", "Done"). */
+    private fun pressNamedKey() = pressNode(findNode {
+        val t = (it.contentDescription ?: it.text)?.toString()?.lowercase()
+        t == "enter" || t == "ok" || t == "done"
+    })
+
+    private fun pressNode(node: AccessibilityNodeInfo?) {
+        node ?: return
+        if (clickableAncestor(node)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        val path = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
+        dispatchGesture(
+            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null
+        )
     }
 
     fun performAction(action: Int): Boolean {

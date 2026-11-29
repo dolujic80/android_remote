@@ -118,6 +118,14 @@ class StreamServer(
 
     fun broadcastHello() = clients.forEach { it.sendHelloAsync() }
 
+    /** Pushes a message to every controller's screen (used for results that arrive after a request). */
+    fun broadcastStatus(text: String) {
+        val bos = ByteArrayOutputStream()
+        DataOutputStream(bos).use { it.writeUTF(text) }
+        val payload = bos.toByteArray()
+        clients.forEach { it.sendStatusAsync(payload) }
+    }
+
     private inner class ClientSession(private val channel: SecureChannel) {
         private val queue = LinkedBlockingDeque<Pair<Int, ByteArray>>()
         @Volatile private var waitingForKey = true
@@ -135,6 +143,7 @@ class StreamServer(
 
         fun sendHello() = channel.send(Protocol.MSG_HELLO, helloPayload())
         fun sendHelloAsync() = queue.offerFirst(Protocol.MSG_HELLO to helloPayload())
+        fun sendStatusAsync(payload: ByteArray) = queue.offerFirst(Protocol.MSG_STATUS to payload)
 
         fun enqueueConfig(payload: ByteArray) {
             queue.removeIf { it.first == Protocol.MSG_VIDEO_FRAME }

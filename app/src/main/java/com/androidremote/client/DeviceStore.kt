@@ -4,7 +4,10 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class SavedDevice(val name: String, val host: String, val port: Int, val password: String) {
+/** [unlock] is "P:<cells>" for a pattern or "N:<digits>" for a PIN, or empty. Stays on this phone. */
+data class SavedDevice(
+    val name: String, val host: String, val port: Int, val password: String, val unlock: String = "",
+) {
     val key: String get() = "$host:$port"
 }
 
@@ -16,7 +19,7 @@ class DeviceStore(context: Context) {
         val arr = JSONArray(prefs.getString("list", "[]"))
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            SavedDevice(o.getString("name"), o.getString("host"), o.getInt("port"), o.optString("password"))
+            SavedDevice(o.getString("name"), o.getString("host"), o.getInt("port"), o.optString("password"), o.optString("unlock"))
         }
     }
 
@@ -32,7 +35,7 @@ class DeviceStore(context: Context) {
     private fun write(list: List<SavedDevice>) {
         val arr = JSONArray()
         list.sortedBy { it.name.lowercase() }.forEach {
-            arr.put(JSONObject().put("name", it.name).put("host", it.host).put("port", it.port).put("password", it.password))
+            arr.put(JSONObject().put("name", it.name).put("host", it.host).put("port", it.port).put("password", it.password).put("unlock", it.unlock))
         }
         prefs.edit().putString("list", arr.toString()).apply()
     }

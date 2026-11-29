@@ -22,6 +22,7 @@ object Protocol {
     const val MSG_KEY = 23           // int key
     const val MSG_REQUEST_KEYFRAME = 24
     const val MSG_PING = 25
+    const val MSG_UNLOCK = 26        // see Unlock.encode
 
     const val FRAME_FLAG_KEY = 1
 

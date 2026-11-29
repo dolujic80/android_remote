@@ -4,6 +4,7 @@ import com.androidremote.net.Gesture
 import com.androidremote.net.Protocol
 import com.androidremote.net.SecureChannel
 import com.androidremote.net.Stroke
+import com.androidremote.net.Unlock
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
@@ -107,6 +108,7 @@ class RemoteConnection(
     fun sendGesture(strokes: List<Stroke>) = send(Protocol.MSG_GESTURE, Gesture.encode(strokes))
     fun sendAction(action: Int) = send(Protocol.MSG_ACTION, payload { writeInt(action) })
     fun sendText(text: String) = send(Protocol.MSG_TEXT, payload { writeUTF(text) })
+    fun sendUnlock(kind: Int, secret: String) = send(Protocol.MSG_UNLOCK, Unlock.encode(kind, secret))
     fun sendKey(key: Int) = send(Protocol.MSG_KEY, payload { writeInt(key) })
     fun requestKeyFrame() = send(Protocol.MSG_REQUEST_KEYFRAME)
 

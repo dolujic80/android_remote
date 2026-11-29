@@ -31,6 +31,7 @@ import com.androidremote.net.Gesture
 import com.androidremote.net.Message
 import com.androidremote.net.Protocol
 import com.androidremote.net.ServerCredentials
+import com.androidremote.net.Unlock
 
 /** Foreground service that captures the screen and serves it to controllers. */
 class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callbacks {
@@ -302,6 +303,12 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
                         if (!input.performAction(action)) return "That action isn't supported on this Android version."
                     }
                 }
+            }
+            Protocol.MSG_UNLOCK -> {
+                input ?: return noControl
+                val (kind, secret) = Unlock.decode(message.reader())
+                if (!Unlock.isValid(kind, secret)) return "That pattern or PIN isn't valid."
+                input.unlock(kind, secret) { text -> server?.broadcastStatus(text) }
             }
             Protocol.MSG_TEXT -> {
                 input ?: return noControl

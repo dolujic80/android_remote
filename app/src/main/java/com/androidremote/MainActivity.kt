@@ -444,6 +444,7 @@ class MainActivity : Activity() {
                     name.text.toString().trim().ifEmpty { h }, h,
                     port.text.toString().toIntOrNull() ?: Protocol.DEFAULT_PORT,
                     password.text.toString().trim(),
+                    existing?.unlock.orEmpty(),
                 )
                 store.save(device, existing)
                 renderDevices()
