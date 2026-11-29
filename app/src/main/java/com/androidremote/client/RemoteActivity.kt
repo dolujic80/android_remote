@@ -20,7 +20,10 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.text.InputType
+import android.widget.Button
 import android.widget.CheckBox
+import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -244,8 +247,66 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
 
     private fun sendUnlock(encoded: String) {
         val kind = if (encoded.startsWith("P:")) Unlock.KIND_PATTERN else Unlock.KIND_PIN
-        connection?.sendUnlock(kind, encoded.substring(2))
+        connection?.sendUnlock(kind, encoded.substring(2), geometry())
         Toast.makeText(this, "Unlocking…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun geometry(): FloatArray = DeviceStore(this).find(host, port)?.geometryOrDefault() ?: Unlock.defaultGeometry()
+
+    /**
+     * The remote phone hides its pattern screen from us, so we find where the dots are by testing: the
+     * host draws a 3-dot line (never a wrong attempt) and the user, looking at that phone, nudges the grid.
+     */
+    private fun showCalibration() {
+        val dp = resources.displayMetrics.density
+        val g = geometry()
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
+        }
+        form.addView(TextView(this).apply {
+            text = "Look at the REMOTE phone. Press a Test button: it wakes up and a line is drawn over three dots " +
+                "(a short line is never counted as a wrong attempt). If the line misses the dots, move the " +
+                "sliders and test again until it follows them exactly."
+        })
+        fun slider(name: String, min: Int, max: Int, index: Int) {
+            val label = TextView(this).apply { setPadding(0, (12 * dp).toInt(), 0, 0) }
+            val bar = SeekBar(this)
+            bar.max = max - min
+            bar.progress = Math.round(g[index] * 100) - min
+            fun refresh() { g[index] = (bar.progress + min) / 100f; label.text = "$name: ${bar.progress + min}%" }
+            refresh()
+            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) = refresh()
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+            form.addView(label)
+            form.addView(bar)
+        }
+        slider("Grid, from the left edge", 0, 40, 0)
+        slider("Grid, from the top edge", 20, 80, 1)
+        slider("Grid size (width)", 40, 100, 2)
+        val tests = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((text, cells) in listOf("Test 1→2→3 (top row)" to "123", "Test 1→4→7 (left column)" to "147")) {
+            tests.addView(Button(this).apply {
+                this.text = text
+                setOnClickListener { connection?.sendUnlock(Unlock.KIND_TEST, cells, g.copyOf()) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        form.addView(tests)
+        AlertDialog.Builder(this)
+            .setTitle("Calibrate unlock")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("Save") { _, _ ->
+                val store = DeviceStore(this)
+                store.find(host, port)?.let {
+                    store.save(it.copy(geometry = g.joinToString(",") { v -> "%.3f".format(java.util.Locale.US, v) }))
+                    Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showUnlockDialog() {
@@ -315,6 +376,7 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
             "Wake screen" to { action(Protocol.ACTION_WAKE) },
             "Unlock phone" to { unlockNow() },
             "Set unlock pattern/PIN…" to { showUnlockDialog() },
+            "Calibrate unlock…" to { showCalibration() },
             "Lock screen" to { action(Protocol.ACTION_LOCK_SCREEN) },
             "Power menu" to { action(Protocol.ACTION_POWER_DIALOG) },
             "Take screenshot" to { action(Protocol.ACTION_SCREENSHOT) },
@@ -365,7 +427,12 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
     }
 
     override fun onStatus(message: String) = runOnUiThread {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        // Android truncates long toasts to two lines, so longer messages (diagnostics) get a dialog.
+        if (message.length <= 70) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        } else {
+            AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show()
+        }
     }
 
     override fun onDisconnected(error: String?) = runOnUiThread {

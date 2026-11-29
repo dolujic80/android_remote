@@ -10,10 +10,36 @@ import java.io.DataInputStream
 
 class UnlockTest {
     @Test
-    fun roundTrip() {
-        val (kind, secret) = Unlock.decode(DataInputStream(ByteArrayInputStream(Unlock.encode(Unlock.KIND_PATTERN, "14789"))))
-        assertEquals(Unlock.KIND_PATTERN, kind)
-        assertEquals("14789", secret)
+    fun roundTripKeepsKindSecretAndGeometry() {
+        val bytes = Unlock.encode(Unlock.KIND_PATTERN, "14789", floatArrayOf(0.1f, 0.5f, 0.8f))
+        val r = Unlock.decode(DataInputStream(ByteArrayInputStream(bytes)))
+        assertEquals(Unlock.KIND_PATTERN, r.kind)
+        assertEquals("14789", r.secret)
+        assertEquals(listOf(0.1f, 0.5f, 0.8f), r.geometry.toList())
+    }
+
+    @Test
+    fun anOlderControllerWithoutGeometryGetsTheDefaults() {
+        val old = java.io.ByteArrayOutputStream().also {
+            java.io.DataOutputStream(it).use { o -> o.writeByte(Unlock.KIND_PIN); o.writeUTF("1234") }
+        }.toByteArray()
+        val r = Unlock.decode(DataInputStream(ByteArrayInputStream(old)))
+        assertEquals("1234", r.secret)
+        assertEquals(Unlock.defaultGeometry().toList(), r.geometry.toList())
+    }
+
+    @Test
+    fun absurdGeometryIsKeptOnScreen() {
+        val bytes = Unlock.encode(Unlock.KIND_TEST, "123", floatArrayOf(-3f, 9f, 50f))
+        val g = Unlock.decode(DataInputStream(ByteArrayInputStream(bytes))).geometry
+        assertTrue(g[0] in 0f..0.5f && g[1] in 0.1f..0.9f && g[2] in 0.3f..1f)
+    }
+
+    @Test
+    fun testPatternsAreExactlyThreeDots() {
+        assertTrue(Unlock.isValid(Unlock.KIND_TEST, "123"))
+        assertFalse(Unlock.isValid(Unlock.KIND_TEST, "1234"))
+        assertFalse(Unlock.isValid(Unlock.KIND_TEST, "12"))
     }
 
     @Test

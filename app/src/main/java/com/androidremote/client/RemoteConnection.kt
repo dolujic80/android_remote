@@ -108,7 +108,8 @@ class RemoteConnection(
     fun sendGesture(strokes: List<Stroke>) = send(Protocol.MSG_GESTURE, Gesture.encode(strokes))
     fun sendAction(action: Int) = send(Protocol.MSG_ACTION, payload { writeInt(action) })
     fun sendText(text: String) = send(Protocol.MSG_TEXT, payload { writeUTF(text) })
-    fun sendUnlock(kind: Int, secret: String) = send(Protocol.MSG_UNLOCK, Unlock.encode(kind, secret))
+    fun sendUnlock(kind: Int, secret: String, geometry: FloatArray) =
+        send(Protocol.MSG_UNLOCK, Unlock.encode(kind, secret, geometry))
     fun sendKey(key: Int) = send(Protocol.MSG_KEY, payload { writeInt(key) })
     fun requestKeyFrame() = send(Protocol.MSG_REQUEST_KEYFRAME)
 

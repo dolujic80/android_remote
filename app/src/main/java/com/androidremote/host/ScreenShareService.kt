@@ -306,9 +306,9 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
             }
             Protocol.MSG_UNLOCK -> {
                 input ?: return noControl
-                val (kind, secret) = Unlock.decode(message.reader())
-                if (!Unlock.isValid(kind, secret)) return "That pattern or PIN isn't valid."
-                input.unlock(kind, secret) { text -> server?.broadcastStatus(text) }
+                val request = Unlock.decode(message.reader())
+                if (!Unlock.isValid(request.kind, request.secret)) return "That pattern or PIN isn't valid."
+                input.unlock(request.kind, request.secret, request.geometry) { text -> server?.broadcastStatus(text) }
             }
             Protocol.MSG_TEXT -> {
                 input ?: return noControl
