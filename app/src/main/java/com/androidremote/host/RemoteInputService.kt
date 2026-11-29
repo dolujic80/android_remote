@@ -154,37 +154,58 @@ class RemoteInputService : AccessibilityService() {
             val keyguard = getSystemService(KeyguardManager::class.java)
             // Turn the screen on first: it can be off while the phone isn't locked yet (Samsung locks after a delay).
             Waker.wake(this)
-            if (!keyguard.isDeviceLocked) {
-                report(if (Waker.isScreenOn(this)) "The phone is already unlocked." else "The phone isn't locked; its screen was turned on.")
-                return@post
+            // Don't draw on a dark screen: wait until the screen is really on.
+            awaitScreenOn(3000) { screenOn ->
+                when {
+                    !screenOn -> report(
+                        "The screen didn't turn on, so nothing was entered. If the phone is in a closed flip cover, open it."
+                    )
+                    !keyguard.isDeviceLocked -> report("The phone is already unlocked.")
+                    else -> {
+                        report("Unlocking…")
+                        enterLock(kind, secret, geometry, keyguard, report)
+                    }
+                }
             }
-            report("Unlocking…")
-            val isPattern = kind != Unlock.KIND_PIN
-            val isTest = kind == Unlock.KIND_TEST
-            // The entry pad may already be showing (screen left on, or an earlier try). Swiping then would
-            // scribble on it, so look first and only swipe up from the clock screen.
-            awaitPad(isPattern, 1500) { padShowing ->
-                var settle = 0L
-                if (!padShowing) {
-                    swipeUpAlongRightEdge()
-                    settle = 600
-                }
-                awaitPad(isPattern, if (padShowing) 0 else 3500, settle) { found ->
-                    // If the pad can't be seen through accessibility, give the swipe time to finish.
-                    val wait = if (found || padShowing) 200L else 2600L
+        }
+    }
+
+    private fun awaitScreenOn(timeoutMs: Long, onDone: (Boolean) -> Unit) {
+        val start = SystemClock.uptimeMillis()
+        fun poll() {
+            val on = Waker.isScreenOn(this)
+            if (on || SystemClock.uptimeMillis() - start >= timeoutMs) onDone(on)
+            else main.postDelayed({ poll() }, 200)
+        }
+        poll()
+    }
+
+    private fun enterLock(kind: Int, secret: String, geometry: FloatArray, keyguard: KeyguardManager, report: (String) -> Unit) {
+        val isPattern = kind != Unlock.KIND_PIN
+        val isTest = kind == Unlock.KIND_TEST
+        // The entry pad may already be showing (screen left on, or an earlier try). Swiping then would
+        // scribble on it, so look first and only swipe up from the clock screen.
+        awaitPad(isPattern, 1500) { padShowing ->
+            var settle = 0L
+            if (!padShowing) {
+                swipeUpAlongRightEdge()
+                settle = 600
+            }
+            awaitPad(isPattern, if (padShowing) 0 else 3500, settle) { found ->
+                // If the pad can't be seen through accessibility, give the swipe time to finish.
+                val wait = if (found || padShowing) 200L else 2600L
+                main.postDelayed({
+                    val step = if (isPattern) drawPattern(secret, geometry) else enterPin(secret)
                     main.postDelayed({
-                        val step = if (isPattern) drawPattern(secret, geometry) else enterPin(secret)
-                        main.postDelayed({
-                            report(
-                                when {
-                                    isTest -> "Test drawn. Look at the remote phone: did the line follow dots ${secret.toList().joinToString("→")}?"
-                                    keyguard.isDeviceLocked -> "Still locked. ${step.diagnosis}"
-                                    else -> "Unlocked."
-                                }
-                            )
-                        }, step.durationMs + 1500)
-                    }, wait)
-                }
+                        report(
+                            when {
+                                isTest -> "Test drawn. Look at the remote phone: did the line follow dots ${secret.toList().joinToString("→")}?"
+                                keyguard.isDeviceLocked -> "Still locked. ${step.diagnosis}"
+                                else -> "Unlocked."
+                            }
+                        )
+                    }, step.durationMs + 1500)
+                }, wait)
             }
         }
     }
