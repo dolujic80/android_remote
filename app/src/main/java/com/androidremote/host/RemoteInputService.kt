@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -157,13 +158,26 @@ class RemoteInputService : AccessibilityService() {
             }
             report("Unlocking…")
             wakeForUnlock()
-            main.postDelayed({ swipeUpFromBottom() }, 700)
-            main.postDelayed({
-                val step = if (kind == Unlock.KIND_PATTERN) drawPattern(secret) else enterPin(secret)
-                main.postDelayed({
-                    report(if (keyguard.isDeviceLocked) "Still locked. ${step.diagnosis}" else "Unlocked.")
-                }, step.durationMs + 1500)
-            }, 1900)
+            val isPattern = kind == Unlock.KIND_PATTERN
+            // The entry pad may already be showing (screen left on, or an earlier try). Swiping then would
+            // scribble on it, so look first and only swipe up from the clock screen.
+            awaitPad(isPattern, 1500) { padShowing ->
+                var settle = 0L
+                if (!padShowing) {
+                    swipeUpAlongRightEdge()
+                    settle = 600
+                }
+                awaitPad(isPattern, if (padShowing) 0 else 3500, settle) { found ->
+                    // If the pad can't be seen through accessibility, give the swipe time to finish.
+                    val wait = if (found || padShowing) 200L else 2600L
+                    main.postDelayed({
+                        val step = if (isPattern) drawPattern(secret) else enterPin(secret)
+                        main.postDelayed({
+                            report(if (keyguard.isDeviceLocked) "Still locked. ${step.diagnosis}" else "Unlocked.")
+                        }, step.durationMs + 1500)
+                    }, wait)
+                }
+            }
         }
     }
 
@@ -174,14 +188,29 @@ class RemoteInputService : AccessibilityService() {
         ).acquire(8_000)
     }
 
-    private fun swipeUpFromBottom() {
+    /** Polls until the entry pad is on screen (or [timeoutMs] passes), then calls [onDone] with whether it was seen. */
+    private fun awaitPad(isPattern: Boolean, timeoutMs: Long, startDelayMs: Long = 0, onDone: (Boolean) -> Unit) {
+        val start = SystemClock.uptimeMillis() + startDelayMs
+        fun poll() {
+            val found = if (isPattern) patternView() != null else findKey("5") != null
+            if (found || SystemClock.uptimeMillis() - start >= timeoutMs) onDone(found)
+            else main.postDelayed({ poll() }, 250)
+        }
+        main.postDelayed({ poll() }, startDelayMs)
+    }
+
+    /**
+     * Reveals the entry pad from the clock screen. It runs along the right edge, outside the pattern's
+     * dots, so it can't register as input if the pad turns out to be showing already.
+     */
+    private fun swipeUpAlongRightEdge() {
         val size = screenSize()
         val path = Path().apply {
-            moveTo(size.x / 2f, size.y * 0.85f)
-            lineTo(size.x / 2f, size.y * 0.30f)
+            moveTo(size.x * 0.94f, size.y * 0.88f)
+            lineTo(size.x * 0.94f, size.y * 0.35f)
         }
         dispatchGesture(
-            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 300)).build(), null, null
+            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 280)).build(), null, null
         )
     }
 
@@ -198,22 +227,47 @@ class RemoteInputService : AccessibilityService() {
         return null
     }
 
+    private fun patternView(): AccessibilityNodeInfo? = findNode {
+        if (it.className?.contains("PatternView", ignoreCase = true) != true || !it.isVisibleToUser) return@findNode false
+        val r = Rect()
+        it.getBoundsInScreen(r)
+        r.width() > 100 && r.height() > 100
+    }
+
+    /** The 9 dots' centres when the pattern view exposes them as children (row by row), else null. */
+    private fun cellCenters(view: AccessibilityNodeInfo): List<Pair<Float, Float>>? {
+        val kids = (0 until view.childCount).mapNotNull { view.getChild(it) }
+        if (kids.size != 9) return null
+        val rects = kids.map { kid -> Rect().also { kid.getBoundsInScreen(it) } }
+        if (rects.any { it.width() < 10 || it.height() < 10 }) return null
+        return rects.sortedBy { it.exactCenterY() }.chunked(3)
+            .flatMap { row -> row.sortedBy { it.exactCenterX() } }
+            .map { Pair(it.exactCenterX(), it.exactCenterY()) }
+    }
+
     private fun drawPattern(secret: String): UnlockStep {
         val size = screenSize()
-        val view = findNode { it.className?.contains("PatternView", ignoreCase = true) == true }
-        val rect = Rect()
-        view?.getBoundsInScreen(rect)
-        val box: FloatArray
+        val view = patternView()
+        val points: List<Pair<Float, Float>>
         val diagnosis: String
-        if (view != null && rect.width() > 100 && rect.height() > 100) {
-            box = floatArrayOf(rect.left.toFloat(), rect.top.toFloat(), rect.width().toFloat(), rect.height().toFloat())
-            diagnosis = "Found the pattern area. Is the pattern right?"
+        if (view != null) {
+            val rect = Rect()
+            view.getBoundsInScreen(rect)
+            val centers = cellCenters(view)
+            if (centers != null) {
+                points = secret.map { centers[it - '1'] }
+                diagnosis = "Found the pattern dots at ${rect.flattenToString()}. Is the pattern right?"
+            } else {
+                points = Unlock.patternPoints(
+                    rect.left.toFloat(), rect.top.toFloat(), rect.width().toFloat(), rect.height().toFloat(), secret
+                )
+                diagnosis = "Found the pattern area at ${rect.flattenToString()} but not its dots, so the dots were estimated."
+            }
         } else {
             val side = size.x * 0.75f
-            box = floatArrayOf((size.x - side) / 2f, size.y * 0.42f, side, side)
+            points = Unlock.patternPoints((size.x - side) / 2f, size.y * 0.42f, side, side, secret)
             diagnosis = "Couldn't find the pattern area on this phone, so its position was guessed."
         }
-        val points = Unlock.patternPoints(box[0], box[1], box[2], box[3], secret)
         val path = Path()
         points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
         val duration = 300L + 140L * points.size
