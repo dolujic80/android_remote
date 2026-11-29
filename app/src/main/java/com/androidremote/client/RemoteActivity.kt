@@ -287,14 +287,21 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
         slider("Grid, from the left edge", 0, 40, 0)
         slider("Grid, from the top edge", 20, 80, 1)
         slider("Grid size (width)", 40, 100, 2)
-        val tests = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((text, cells) in listOf("Test 1→2→3 (top row)" to "123", "Test 1→4→7 (left column)" to "147")) {
-            tests.addView(Button(this).apply {
-                this.text = text
-                setOnClickListener { connection?.sendUnlock(Unlock.KIND_TEST, cells, g.copyOf()) }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val tests = listOf(
+            "1→2→3 top row" to "123", "1→4→7 left column" to "147",
+            "7→8→9 bottom row" to "789", "4→7→8 turn" to "478",
+        )
+        for (pair in tests.chunked(2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((text, cells) in pair) {
+                row.addView(Button(this).apply {
+                    this.text = "Test $text"
+                    isAllCaps = false
+                    setOnClickListener { connection?.sendUnlock(Unlock.KIND_TEST, cells, g.copyOf()) }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            form.addView(row)
         }
-        form.addView(tests)
         AlertDialog.Builder(this)
             .setTitle("Calibrate unlock")
             .setView(ScrollView(this).apply { addView(form) })

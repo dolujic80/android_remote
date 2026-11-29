@@ -293,13 +293,34 @@ class RemoteInputService : AccessibilityService() {
             diagnosis = "Couldn't see the pattern area on this phone, so its saved position was used " +
                 "(use ⋮ → Calibrate unlock). ${describeWindows()}"
         }
-        val path = Path()
-        points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
-        val duration = 300L + 140L * points.size
-        dispatchGesture(
-            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build(), null, null
-        )
-        return UnlockStep(diagnosis, duration)
+        dragThrough(points)
+        return UnlockStep(diagnosis, (points.size - 1) * (SEGMENT_MS + 150L))
+    }
+
+    /**
+     * Drags one finger through [points], one segment at a time with the finger kept down. As a single
+     * path the system only samples the finger every ~100 ms and cuts corners; this way every segment
+     * ends exactly on a dot, so each dot is touched and turns are sharp.
+     */
+    private fun dragThrough(points: List<Pair<Float, Float>>) {
+        if (points.size < 2) return
+        var previous: GestureDescription.StrokeDescription? = null
+        fun segment(i: Int) {
+            val last = i == points.size - 1
+            val path = Path().apply {
+                moveTo(points[i - 1].first, points[i - 1].second)
+                lineTo(points[i].first, points[i].second)
+            }
+            val stroke = previous?.continueStroke(path, 0, SEGMENT_MS, !last)
+                ?: GestureDescription.StrokeDescription(path, 0, SEGMENT_MS, !last)
+            previous = stroke
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    if (!last) segment(i + 1)
+                }
+            }, main)
+        }
+        segment(1)
     }
 
     private fun enterPin(secret: String): UnlockStep {
@@ -417,6 +438,7 @@ class RemoteInputService : AccessibilityService() {
 
     companion object {
         private const val WATCHDOG_INTERVAL_MS = 30_000L
+        private const val SEGMENT_MS = 450L
 
         @Volatile var instance: RemoteInputService? = null
             private set
