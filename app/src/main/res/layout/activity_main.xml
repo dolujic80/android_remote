@@ -152,6 +152,12 @@
                 android:layout_marginTop="8dp"
                 android:text="Set up on this phone (no PC needed)" />
             <Button
+                android:id="@+id/probeCapture"
+                style="@android:style/Widget.Material.Button.Borderless.Colored"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Test: can protected screens be captured? (Android 11+)" />
+            <Button
                 android:id="@+id/usbSetup"
                 style="@android:style/Widget.Material.Button.Borderless.Colored"
                 android:layout_width="match_parent"

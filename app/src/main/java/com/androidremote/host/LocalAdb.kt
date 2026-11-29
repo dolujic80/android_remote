@@ -27,6 +27,12 @@ class LocalAdb(context: Context) : AbsAdbConnectionManager() {
             ShellOutput.readAll(stream.openInputStream()) { stream.isClosed }
         }
 
+    /** Runs a command through the raw `exec:` service (no terminal) and returns its stdout bytes. */
+    fun execBytes(command: String): ByteArray =
+        openStream("exec:$command").use { stream ->
+            ShellOutput.readAllBytes(stream.openInputStream()) { stream.isClosed }
+        }
+
     /** Grants everything unattended mode needs (see [AdbGrants]). */
     fun grantUnattendedPermissions(context: Context): String =
         AdbGrants.apply(context.packageName, launchApp = false, shell = ::shell)

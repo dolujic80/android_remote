@@ -41,12 +41,15 @@ class AdbSetupService : Service() {
     @Volatile private var connectPort = -1
     @Volatile private var busy = false
     @Volatile private var done = false
+    /** Probe mode: instead of granting permissions, test whether a shell-level screenshot shows protected screens. */
+    @Volatile private var probeMode = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> start()
+            ACTION_START -> { probeMode = false; start() }
+            ACTION_PROBE -> { probeMode = true; start() }
             ACTION_CODE -> {
                 val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE)?.toString()
                     ?.filter { it.isDigit() }.orEmpty()
@@ -64,7 +67,9 @@ class AdbSetupService : Service() {
 
     private fun start() {
         val n = buildNotification(
-            "Turn on Wireless debugging, tap it, choose “Pair device with pairing code”, then enter the code here.",
+            if (probeMode) "Turn on Wireless debugging. If this phone is already paired, nothing else is needed." +
+                " Otherwise choose “Pair device with pairing code” and enter the code here."
+            else "Turn on Wireless debugging, tap it, choose “Pair device with pairing code”, then enter the code here.",
             askCode = true,
         )
         startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -97,7 +102,7 @@ class AdbSetupService : Service() {
             // Connected means a key was paired earlier. From here on, failures are real: show them.
             if (adb != null) {
                 try {
-                    grant(adb)
+                    afterConnected(adb)
                 } catch (e: Exception) {
                     Log.w(TAG, "Granting failed", e)
                     update("Connected, but granting failed: ${e.message ?: e.javaClass.simpleName}", askCode = false)
@@ -124,7 +129,7 @@ class AdbSetupService : Service() {
                 ?: throw IllegalStateException("Paired, but Wireless debugging isn't reachable. Is it still on?")
             if (!adb.connect(cHost, connectPort)) throw IllegalStateException("ADB connection was refused.")
             stage = "Granting"
-            grant(adb)
+            afterConnected(adb)
         } catch (e: Exception) {
             Log.w(TAG, "Setup failed at: $stage", e)
             val reason = e.message ?: e.javaClass.simpleName
@@ -138,6 +143,58 @@ class AdbSetupService : Service() {
         } finally {
             busy = false
         }
+    }
+
+    private fun afterConnected(adb: LocalAdb) = if (probeMode) probe(adb) else grant(adb)
+
+    /**
+     * Takes a screenshot as the ADB shell user while the user shows a protected screen (their pattern
+     * entry, say) and reports whether it came out black. This tells us whether a scrcpy-style capture
+     * could ever see such screens on this phone, before we build one.
+     */
+    private fun probe(adb: LocalAdb) {
+        update(
+            "Connected. In the next 20 seconds, open the screen you want to test, for example " +
+                "Settings → Lock screen → Screen lock type, so your pattern screen is showing. Capturing…",
+            askCode = false,
+        )
+        Thread.sleep(20_000)
+        val bytes = adb.execBytes("screencap -p")
+        try { adb.close() } catch (_: Exception) {}
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        done = true
+        if (bitmap == null) {
+            update("No picture came back: " + String(bytes.copyOf(minOf(bytes.size, 160))).trim().ifEmpty { "(nothing)" }, askCode = false)
+            finishLater()
+            return
+        }
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val fraction = CaptureProbe.nonBlackFraction(pixels)
+        val saved = savePicture(bytes)
+        val percent = "%.1f".format(java.util.Locale.US, fraction * 100)
+        update(
+            (if (CaptureProbe.isBlackedOut(fraction)) "BLACK: the shell-level capture shows nothing ($percent% lit). " +
+                "Either this screen is blocked even for ADB, or it wasn't showing. "
+            else "VISIBLE: the capture has content ($percent% lit). ") +
+                (if (saved) "The picture is in Gallery → Pictures/AndroidRemote." else ""),
+            askCode = false,
+        )
+        finishLater()
+    }
+
+    private fun savePicture(png: ByteArray): Boolean = try {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "androidremote-probe-${System.currentTimeMillis()}.png")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AndroidRemote")
+        }
+        val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        uri != null && contentResolver.openOutputStream(uri)?.use { it.write(png); true } == true
+    } catch (e: Exception) {
+        Log.w(TAG, "Couldn't save the picture", e)
+        false
     }
 
     private fun grant(adb: LocalAdb) {
@@ -225,6 +282,11 @@ class AdbSetupService : Service() {
         private const val ACTION_START = "com.androidremote.adbsetup.START"
         private const val ACTION_CODE = "com.androidremote.adbsetup.CODE"
         private const val ACTION_CANCEL = "com.androidremote.adbsetup.CANCEL"
+        private const val ACTION_PROBE = "com.androidremote.adbsetup.PROBE"
+
+        fun startProbe(context: Context) {
+            context.startForegroundService(Intent(context, AdbSetupService::class.java).setAction(ACTION_PROBE))
+        }
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, AdbSetupService::class.java).setAction(ACTION_START))

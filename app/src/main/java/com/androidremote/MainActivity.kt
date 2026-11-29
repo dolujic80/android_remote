@@ -96,6 +96,24 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Copied: ${Unattended.adbCommand(this)}", Toast.LENGTH_LONG).show()
         }
         findViewById<View>(R.id.batteryButton).setOnClickListener { openBatterySettings() }
+        findViewById<View>(R.id.probeCapture).apply {
+            visibility = if (Build.VERSION.SDK_INT >= 30) View.VISIBLE else View.GONE
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Test protected-screen capture")
+                    .setMessage(
+                        "Takes one screenshot of THIS phone as the ADB shell user and tells you whether protected " +
+                        "screens (like your lock pattern) come out black.\n\n" +
+                        "1. Wireless debugging must be on (already paired, no code needed).\n" +
+                        "2. Press Start, then pull down the Android Remote notification.\n" +
+                        "3. Within 20 seconds open Settings → Lock screen → Screen lock type so the pattern screen is showing.\n" +
+                        "4. Wait for the result."
+                    )
+                    .setPositiveButton("Start") { _, _ -> if (Build.VERSION.SDK_INT >= 30) AdbSetupService.startProbe(this@MainActivity) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
         findViewById<View>(R.id.usbSetup).apply {
             visibility = if (packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)) View.VISIBLE else View.GONE
             setOnClickListener { startActivity(Intent(this@MainActivity, UsbSetupActivity::class.java)) }
