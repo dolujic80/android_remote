@@ -152,12 +152,13 @@ class RemoteInputService : AccessibilityService() {
     fun unlock(kind: Int, secret: String, geometry: FloatArray, report: (String) -> Unit) {
         main.post {
             val keyguard = getSystemService(KeyguardManager::class.java)
+            // Turn the screen on first: it can be off while the phone isn't locked yet (Samsung locks after a delay).
+            Waker.wake(this)
             if (!keyguard.isDeviceLocked) {
-                report("The phone is already unlocked.")
+                report(if (Waker.isScreenOn(this)) "The phone is already unlocked." else "The phone isn't locked; its screen was turned on.")
                 return@post
             }
             report("Unlocking…")
-            wakeForUnlock()
             val isPattern = kind != Unlock.KIND_PIN
             val isTest = kind == Unlock.KIND_TEST
             // The entry pad may already be showing (screen left on, or an earlier try). Swiping then would
@@ -186,13 +187,6 @@ class RemoteInputService : AccessibilityService() {
                 }
             }
         }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun wakeForUnlock() {
-        getSystemService(PowerManager::class.java).newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "AndroidRemote:unlock"
-        ).acquire(8_000)
     }
 
     /** Polls until the entry pad is on screen (or [timeoutMs] passes), then calls [onDone] with whether it was seen. */

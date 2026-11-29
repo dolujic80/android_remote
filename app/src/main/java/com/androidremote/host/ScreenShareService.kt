@@ -291,12 +291,20 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
                         )
                     }
                     Protocol.ACTION_WAKE -> {
-                        wakeScreen()
-                        // The unlock screen is hidden from screen capture, so say why it looks black.
-                        if (getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-                            return "This phone is locked with a PIN/pattern. Android hides that screen from sharing, " +
-                                "so it can't be unlocked remotely. Use Swipe or Smart Lock on this phone."
-                        }
+                        Waker.wake(this)
+                        // Say what happened a moment later: the screen may refuse to turn on, or it may turn on to a
+                        // lock screen that is hidden from screen capture and so looks black.
+                        handler.postDelayed({
+                            when {
+                                !Waker.isScreenOn(this) -> server?.broadcastStatus(
+                                    "The screen did not turn on. If the phone is in a closed flip cover, open it."
+                                )
+                                getSystemService(KeyguardManager::class.java).isDeviceLocked -> server?.broadcastStatus(
+                                    "This phone is locked with a PIN/pattern. Android hides that screen from sharing; " +
+                                        "use ⋮ → Unlock phone."
+                                )
+                            }
+                        }, 2000)
                     }
                     else -> {
                         input ?: return noControl
@@ -323,14 +331,6 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
     }
 
     // ---- Power ----
-
-    @Suppress("DEPRECATION")
-    private fun wakeScreen() {
-        val pm = getSystemService(PowerManager::class.java)
-        pm.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "AndroidRemote:wake"
-        ).acquire(3000)
-    }
 
     @Suppress("DEPRECATION")
     private fun acquireAwakeLock() {

@@ -32,6 +32,14 @@
         </activity>
 
         <activity
+            android:name=".host.WakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity="com.androidremote.wake"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".usbadb.UsbSetupActivity"
             android:exported="false"
             android:label="Set up by USB" />
