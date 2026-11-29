@@ -55,7 +55,8 @@ adb shell appops set com.androidremote PROJECT_MEDIA allow
 
 From then on, sharing starts at boot, restarts within about 30 seconds if it stops, and never shows a prompt. Stopping it yourself (notification **Stop** or the app's button) pauses it until you start it again or reboot.
 
-- A phone locked with a PIN, pattern or password must be **unlocked once after each reboot**. Android keeps apps' storage encrypted until then. After that, it works with the screen locked: wake it with **⋮ → Wake screen** and enter the PIN by tapping the remote keypad.
+- **A PIN/pattern/password lock screen cannot be unlocked remotely.** Android treats the unlock screen as protected content and hides it from screen sharing, so you see black (the same happens in AnyDesk and similar apps). For a phone that should be reachable without anyone present, set its lock to **Swipe** (*Settings → Lock screen → Screen lock type*), or use **Smart Lock** (trusted place or Bluetooth device) so it stays unlocked. Then **⋮ → Wake screen** followed by a swipe up on the remote screen gets you in.
+- A phone with any screen lock must also be **unlocked by hand once after each reboot**, because Android keeps apps' storage encrypted until then.
 - Phones that are far apart, or without an OTG adapter, can use the PC route below.
 - The ADB grant is an AOSP mechanism that works on Android 8–13. It is expected, but not yet confirmed, to work on 14+ and on every manufacturer's Android version. The app shows a ✓ when the grant is active.
 

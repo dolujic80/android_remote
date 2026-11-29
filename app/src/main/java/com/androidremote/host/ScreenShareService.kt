@@ -1,5 +1,6 @@
 package com.androidremote.host
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -288,7 +289,14 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
                             AudioManager.FLAG_SHOW_UI
                         )
                     }
-                    Protocol.ACTION_WAKE -> wakeScreen()
+                    Protocol.ACTION_WAKE -> {
+                        wakeScreen()
+                        // The unlock screen is hidden from screen capture, so say why it looks black.
+                        if (getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                            return "This phone is locked with a PIN/pattern. Android hides that screen from sharing, " +
+                                "so it can't be unlocked remotely. Use Swipe or Smart Lock on this phone."
+                        }
+                    }
                     else -> {
                         input ?: return noControl
                         if (!input.performAction(action)) return "That action isn't supported on this Android version."
