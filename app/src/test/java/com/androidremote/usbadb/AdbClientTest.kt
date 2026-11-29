@@ -55,6 +55,9 @@ private class FakeDevice(
     val problems = mutableListOf<String>()
     val acks = AtomicInteger()
     val failed = AtomicBoolean()
+    @Volatile var uploaded: ByteArray? = null
+    /** When set, exec services answer with this instead of accepting the upload. */
+    @Volatile var execFailure: String? = null
 
     private class M(val cmd: Int, val a0: Int, val a1: Int, val payload: ByteArray)
 
@@ -116,12 +119,44 @@ private class FakeDevice(
         }
     }
 
+    /** Like adbd's exec service for `cmd package install -S <size>`: reads <size> bytes, then answers. */
+    private fun handleExec(local: Int, remote: Int, service: String) {
+        val size = Regex("-S (\\d+)").find(service)!!.groupValues[1].toInt()
+        send(AdbClient.A_OKAY, remote, local)
+        val failure = execFailure
+        if (failure != null) {
+            send(AdbClient.A_WRTE, remote, local, failure.toByteArray())
+            read() // ack of that output
+            send(AdbClient.A_CLSE, remote, local)
+            try { read(500) } catch (e: Exception) {}
+            return
+        }
+        val got = java.io.ByteArrayOutputStream()
+        while (got.size() < size) {
+            val w = read()
+            if (w.cmd != AdbClient.A_WRTE) { problems += "expected WRTE, got ${Integer.toHexString(w.cmd)}"; return }
+            if (w.payload.size > 4096) problems += "chunk of ${w.payload.size} exceeds the device's maxdata"
+            got.write(w.payload)
+            send(AdbClient.A_OKAY, remote, local)
+        }
+        uploaded = got.toByteArray()
+        send(AdbClient.A_WRTE, remote, local, "Success\n".toByteArray())
+        read() // ack of that output
+        send(AdbClient.A_CLSE, remote, local)
+        read() // client's CLSE
+    }
+
     private fun serve() {
         while (true) {
             val m = try { read(1500) } catch (e: SocketTimeoutException) { return }
             if (m.cmd == AdbClient.A_OPEN) {
-                val service = String(m.payload).trimEnd('\u0000').removePrefix("shell:")
+                val raw = String(m.payload).trimEnd('\u0000')
                 val remote = 77
+                if (raw.startsWith("exec:")) {
+                    handleExec(m.a0, remote, raw)
+                    continue
+                }
+                val service = raw.removePrefix("shell:")
                 send(AdbClient.A_OKAY, remote, m.a0)
                 for (chunk in shellOutput[service] ?: listOf("unknown service".toByteArray())) {
                     send(AdbClient.A_WRTE, remote, m.a0, chunk)
@@ -206,6 +241,29 @@ class AdbClientTest {
         assertEquals("one two three", client.shell("cmd"))
         assertEquals(3, device.acks.get())
         assertTrue(device.problems.toString(), device.problems.isEmpty())
+    }
+
+    @Test
+    fun uploadedStreamArrivesIntactInDeviceSizedChunks() {
+        val (client, device) = setup(trusted = true, accept = false)
+        client.connect(5000)
+        val data = ByteArray(10_000) { (it * 7 + 3).toByte() }
+        val progress = mutableListOf<Long>()
+        val out = client.execWithInput("cmd package install -S ${data.size} -r", data.inputStream()) { progress += it }
+        assertEquals("Success", out)
+        assertTrue(data.contentEquals(device.uploaded))
+        assertEquals(listOf(4096L, 8192L, 10_000L), progress)
+        assertTrue(device.problems.toString(), device.problems.isEmpty())
+    }
+
+    @Test
+    fun installerFailureIsReturnedNotThrown() {
+        val (client, device) = setup(trusted = true, accept = false)
+        device.execFailure = "Failure [INSTALL_FAILED_OLDER_SDK]\n"
+        client.connect(5000)
+        val data = ByteArray(9000)
+        val out = client.execWithInput("cmd package install -S ${data.size} -r", data.inputStream())
+        assertEquals("Failure [INSTALL_FAILED_OLDER_SDK]", out)
     }
 
     @Test

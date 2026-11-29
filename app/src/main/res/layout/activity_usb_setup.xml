@@ -18,7 +18,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Gives the other phone, once, the permissions that normally need a PC: screen sharing without the prompt, remote control and no battery limits. It only needs USB debugging."
+            android:text="Installs Android Remote on the other phone if needed, then gives it, once, the permissions that normally need a PC: screen sharing without the prompt, remote control and no battery limits. It only needs USB debugging."
             android:textAppearance="@android:style/TextAppearance.Material.Body1" />
         <TextView
             android:id="@+id/usbStatus"

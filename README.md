@@ -40,13 +40,13 @@ Android normally asks for approval every time screen capture starts. ADB can app
 In one go, this grants screen capture without the prompt, turns on the remote-control accessibility service (no "restricted setting" hurdle), removes battery restrictions and enables unattended mode.
 
 **From another phone over a USB cable (any Android 8+, no PC, no Wireless debugging):** this is the route for older phones.
-1. On the phone to be set up: install Android Remote, turn on Developer options and **USB debugging**.
+1. On the phone to be set up: turn on Developer options and **USB debugging**. Android Remote doesn't need to be installed there. It is installed (or updated) over the cable from the second phone.
 2. On the second phone (any phone with Android Remote and USB host support): plug an **OTG adapter** into it, then connect the first phone's USB cable to the adapter.
 3. On the second phone open Android Remote → **Set up ANOTHER phone by USB cable (OTG)**. When it finds the phone, tap the button and allow USB access.
 4. On the first phone tap **Allow** on "Allow USB debugging?" (tick *Always allow*).
-5. When it says **Done**, unplug. The first phone now starts sharing by itself, with remote control on and no battery limits.
+5. It installs Android Remote if missing, then grants the permissions. When it says **Done**, unplug. The first phone now starts sharing by itself, with remote control on and no battery limits.
 
-This does the same as the one-off ADB command, from your second phone.
+This does the same as the one-off ADB command, from your second phone. If the install is refused you'll see why: Xiaomi/Oppo/Vivo need “Install via USB” turned on in Developer options, and Samsung's Auto Blocker must be off.
 
 **With a PC instead (any Android 8+):** turn on USB debugging, then run the command below (**Copy ADB command** copies it). After that, turn on **Allow remote control**, open **Battery settings** and allow unrestricted use, then tick **Share automatically, without anyone at this device**.
 ```

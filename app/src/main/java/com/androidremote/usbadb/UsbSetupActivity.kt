@@ -14,7 +14,10 @@ import android.widget.Button
 import android.widget.TextView
 import com.androidremote.R
 import com.androidremote.host.AdbGrants
+import com.androidremote.host.AdbInstall
 import com.androidremote.host.AdbKeys
+import java.io.File
+import java.io.IOException
 import java.net.SocketTimeoutException
 
 /**
@@ -91,7 +94,7 @@ class UsbSetupActivity : Activity() {
                 "No phone found on the cable yet.\n\n" +
                 "• Plug an OTG adapter into THIS phone, and the other phone's USB cable into the adapter.\n" +
                 "• On the other phone, turn on USB debugging (Settings → Developer options).\n" +
-                "• Android Remote must already be installed on the other phone."
+                "• Android Remote is installed on the other phone automatically if it's missing."
             )
         } else {
             button.isEnabled = true
@@ -128,8 +131,9 @@ class UsbSetupActivity : Activity() {
                 client.connect(onWaitingForUser = {
                     show("On the OTHER phone: tap Allow on “Allow USB debugging?” (tick “Always allow”).")
                 })
-                show("Connected. Granting permissions…")
                 val shell: (String) -> String = { client.shell(it) }
+                installIfNeeded(client, shell)
+                show("Granting permissions…")
                 AdbGrants.apply(launchApp = true, shell = shell)
                 if (AdbGrants.isCaptureGranted(shell = shell)) {
                     show(
@@ -137,7 +141,7 @@ class UsbSetupActivity : Activity() {
                         "and remote control is switched on.\n\nYou can unplug it and turn USB debugging off."
                     )
                 } else {
-                    show("Android didn't accept the grant. Is Android Remote installed on the other phone?")
+                    show("Android didn't accept the grant on the other phone.")
                 }
             } catch (e: SocketTimeoutException) {
                 show("Timed out. Did you tap Allow on the other phone? Unplug, plug in again and retry.")
@@ -150,6 +154,31 @@ class UsbSetupActivity : Activity() {
                 runOnUiThread { refresh() }
             }
         }, "UsbSetup").start()
+    }
+
+    /** Puts this app on the other phone if it is missing or older than the copy running here. */
+    private fun installIfNeeded(client: AdbClient, shell: (String) -> String) {
+        show("Connected. Checking the other phone…")
+        @Suppress("DEPRECATION")
+        val ours = packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+        val theirs = AdbInstall.installedVersion(shell = shell)
+        if (theirs != null && theirs >= ours) return
+
+        val apk = File(applicationInfo.sourceDir)
+        val size = apk.length()
+        val what = if (theirs == null) "Installing" else "Updating"
+        show("$what Android Remote on the other phone… 0%")
+        var lastPercent = -1
+        val result = apk.inputStream().use {
+            client.execWithInput("cmd package install -S $size -r", it) { sent ->
+                val percent = (sent * 100 / size).toInt()
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    show("$what Android Remote on the other phone… $percent%")
+                }
+            }
+        }
+        if (!AdbInstall.succeeded(result)) throw IOException("Install failed. " + AdbInstall.explain(result))
     }
 
     companion object {

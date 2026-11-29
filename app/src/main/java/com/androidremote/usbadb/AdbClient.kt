@@ -3,6 +3,7 @@ package com.androidremote.usbadb
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -26,6 +27,8 @@ class AdbClient(
     private class Msg(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
 
     private var nextLocalId = 1
+    // Largest message the device accepts from us (it states this in its CNXN reply).
+    private var deviceMaxData = 4096
 
     /**
      * @param onWaitingForUser called when the other phone is showing its "Allow USB debugging?"
@@ -39,7 +42,10 @@ class AdbClient(
         while (true) {
             val m = read(deadline)
             when (m.command) {
-                A_CNXN -> return
+                A_CNXN -> {
+                    deviceMaxData = m.arg1.coerceIn(256, MAX_CHUNK)
+                    return
+                }
                 A_AUTH -> if (m.arg0 == AUTH_TOKEN) {
                     when {
                         !signed -> {
@@ -78,6 +84,60 @@ class AdbClient(
                 }
             }
         }
+    }
+
+    /**
+     * Runs `exec:<command>` (raw streams, no terminal) with [input] piped to its stdin, and returns
+     * what it prints. Used for `cmd package install -S <size>`, which stops reading after <size> bytes.
+     * Every chunk is acknowledged by the device before the next one is sent.
+     * [timeoutMs] is the longest we wait for any single message from the device.
+     */
+    fun execWithInput(
+        command: String,
+        input: InputStream,
+        timeoutMs: Long = 60_000,
+        onProgress: (bytesSent: Long) -> Unit = {},
+    ): String {
+        val local = nextLocalId++
+        send(A_OPEN, local, 0, "exec:$command\u0000".toByteArray())
+        val out = ByteArrayOutputStream()
+        var remote = -1
+        var closed = false
+
+        /** Handles one message for our stream; returns true if it was an OKAY (an acknowledgement). */
+        fun step(): Boolean {
+            val m = read(System.currentTimeMillis() + timeoutMs)
+            if (m.arg1 != local) return false
+            when (m.command) {
+                A_OKAY -> {
+                    if (remote < 0) remote = m.arg0
+                    return true
+                }
+                A_WRTE -> {
+                    out.write(m.payload)
+                    send(A_OKAY, local, m.arg0)
+                }
+                A_CLSE -> {
+                    closed = true
+                    try { send(A_CLSE, local, m.arg0) } catch (_: IOException) {}
+                }
+            }
+            return false
+        }
+
+        while (remote < 0 && !closed) step()
+        val buffer = ByteArray(deviceMaxData)
+        var sent = 0L
+        while (!closed) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            send(A_WRTE, local, remote, buffer.copyOf(n))
+            while (!closed && !step()) { /* wait for the device to acknowledge this chunk */ }
+            sent += n
+            onProgress(sent)
+        }
+        while (!closed) step()
+        return out.toString(Charsets.UTF_8.name()).trim()
     }
 
     private fun send(command: Int, arg0: Int, arg1: Int, payload: ByteArray = ByteArray(0)) {
@@ -130,6 +190,8 @@ class AdbClient(
         // Ask the device to keep messages small; every phone's adbd accepts at least this.
         private const val MAX_DATA = 4096
         private const val MAX_ACCEPTED = 1 shl 20
+        // USB bulk transfers are only reliable up to 16 KiB on older Android versions.
+        private const val MAX_CHUNK = 16 * 1024
         private val HOST_BANNER = "host::\u0000".toByteArray()
     }
 }
