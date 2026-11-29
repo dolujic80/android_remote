@@ -88,10 +88,22 @@ class AdbSetupService : Service() {
         val host = connectHost ?: return
         busy = true
         try {
-            val adb = LocalAdb(this).apply { setTimeout(8, TimeUnit.SECONDS) }
-            if (adb.connect(host, connectPort)) grant(adb)
-        } catch (e: Exception) {
-            Log.i(TAG, "Not paired yet: ${e.message}")
+            val adb = try {
+                LocalAdb(this).apply { setTimeout(8, TimeUnit.SECONDS) }.takeIf { it.connect(host, connectPort) }
+            } catch (e: Exception) {
+                Log.i(TAG, "Not paired yet: ${e.message}")
+                null
+            }
+            // Connected means a key was paired earlier. From here on, failures are real: show them.
+            if (adb != null) {
+                try {
+                    grant(adb)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Granting failed", e)
+                    update("Connected, but granting failed: ${e.message ?: e.javaClass.simpleName}", askCode = false)
+                    finishLater()
+                }
+            }
         } finally {
             busy = false
         }
@@ -99,21 +111,30 @@ class AdbSetupService : Service() {
 
     private fun pairAndGrant(code: String) {
         busy = true
+        var stage = "Pairing"
         try {
             update("Pairing…", askCode = false)
             val host = waitFor { pairingHost?.takeIf { pairingPort > 0 } }
                 ?: throw IllegalStateException("Couldn't find the pairing dialog. Keep “Pair device with pairing code” open and try again.")
             val adb = LocalAdb(this).apply { setTimeout(10, TimeUnit.SECONDS) }
             adb.pair(host, pairingPort, code)
+            stage = "Connecting"
             update("Paired. Connecting…", askCode = false)
             val cHost = waitFor { connectHost?.takeIf { connectPort > 0 } }
                 ?: throw IllegalStateException("Paired, but Wireless debugging isn't reachable. Is it still on?")
             if (!adb.connect(cHost, connectPort)) throw IllegalStateException("ADB connection was refused.")
+            stage = "Granting"
             grant(adb)
         } catch (e: Exception) {
-            Log.w(TAG, "Setup failed", e)
-            update("Failed: ${e.message ?: e.javaClass.simpleName}\nCheck the code (a new one appears each time) and try again.",
-                askCode = true)
+            Log.w(TAG, "Setup failed at: $stage", e)
+            val reason = e.message ?: e.javaClass.simpleName
+            if (stage == "Pairing") {
+                update("Pairing failed: $reason\nCheck the code (a new one appears each time) and try again.", askCode = true)
+            } else {
+                // The phone is paired by now, so a retry needs no new code.
+                update("$stage failed: $reason\nTap Start setup again from the app; no new code is needed.", askCode = false)
+                finishLater()
+            }
         } finally {
             busy = false
         }

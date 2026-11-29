@@ -16,7 +16,11 @@ object AdbGrants {
     fun apply(pkg: String = PACKAGE, launchApp: Boolean, shell: (String) -> String): String {
         val log = StringBuilder()
         fun run(command: String) {
-            val out = shell(command).trim()
+            val out = try {
+                shell(command).trim()
+            } catch (e: Exception) {
+                throw java.io.IOException("“$command” failed: ${e.message ?: e.javaClass.simpleName}", e)
+            }
             if (out.isNotEmpty()) log.appendLine(out)
         }
 

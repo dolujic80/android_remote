@@ -23,7 +23,9 @@ class LocalAdb(context: Context) : AbsAdbConnectionManager() {
 
     /** Runs a shell command as the ADB shell user and returns its output. */
     fun shell(command: String): String =
-        openStream("shell:$command").use { it.openInputStream().readBytes().toString(Charsets.UTF_8).trim() }
+        openStream("shell:$command").use { stream ->
+            ShellOutput.readAll(stream.openInputStream()) { stream.isClosed }
+        }
 
     /** Grants everything unattended mode needs (see [AdbGrants]). */
     fun grantUnattendedPermissions(context: Context): String =
