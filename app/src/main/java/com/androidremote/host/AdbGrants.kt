@@ -5,7 +5,6 @@ package com.androidremote.host
  * debugging, or another phone's adbd over a USB cable). Everything runs as the ADB shell user.
  */
 object AdbGrants {
-    const val PACKAGE = "com.androidremote"
     private const val SERVICE_CLASS = "com.androidremote.host.RemoteInputService"
     private const val MAIN_ACTIVITY = "com.androidremote.MainActivity"
 
@@ -13,7 +12,7 @@ object AdbGrants {
      * @param launchApp start the app on the target afterwards, which also switches its
      * "share automatically" setting on (it only does that if the capture grant really took).
      */
-    fun apply(pkg: String = PACKAGE, launchApp: Boolean, shell: (String) -> String): String {
+    fun apply(pkg: String, launchApp: Boolean, shell: (String) -> String): String {
         val log = StringBuilder()
         fun run(command: String) {
             val out = try {
@@ -28,7 +27,8 @@ object AdbGrants {
 
         // Android stores the short form (pkg/.host.X), but accept either spelling.
         val full = "$pkg/$SERVICE_CLASS"
-        val short = "$pkg/${SERVICE_CLASS.removePrefix("com.androidremote")}"
+        // The short form only exists when the class lives under the app id; otherwise it is the full form.
+        val short = if (SERVICE_CLASS.startsWith("$pkg.")) "$pkg/${SERVICE_CLASS.removePrefix(pkg)}" else full
         val current = shell("settings get secure enabled_accessibility_services").trim()
             .takeIf { it != "null" }?.split(':')?.filter { it.isNotBlank() }.orEmpty()
         if (current.none { it == full || it == short }) {
@@ -44,6 +44,6 @@ object AdbGrants {
     }
 
     /** True if the capture grant is active on the target. */
-    fun isCaptureGranted(pkg: String = PACKAGE, shell: (String) -> String): Boolean =
+    fun isCaptureGranted(pkg: String, shell: (String) -> String): Boolean =
         shell("appops get $pkg PROJECT_MEDIA").contains("allow", ignoreCase = true)
 }

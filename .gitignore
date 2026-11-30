@@ -7,3 +7,8 @@ local.properties
 .DS_Store
 /captures
 .kotlin/
+
+# Play upload key and its notes: never commit
+upload-keystore*
+*.jks
+play-secrets/

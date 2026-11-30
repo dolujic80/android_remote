@@ -39,7 +39,7 @@ class RemoteInputService : AccessibilityService() {
     // activities from the background, so it is the one that (re)starts screen sharing.
     private val watchdog = object : Runnable {
         override fun run() {
-            Unattended.ensureRunning(this@RemoteInputService)
+            if (HostSettings(this@RemoteInputService).accessibilityConsent) Unattended.ensureRunning(this@RemoteInputService)
             main.postDelayed(this, WATCHDOG_INTERVAL_MS)
         }
     }

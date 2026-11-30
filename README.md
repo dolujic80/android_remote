@@ -50,7 +50,7 @@ This does the same as the one-off ADB command, from your second phone. If the in
 
 **With a PC instead (any Android 8+):** turn on USB debugging, then run the command below (**Copy ADB command** copies it). After that, turn on **Allow remote control**, open **Battery settings** and allow unrestricted use, then tick **Share automatically, without anyone at this device**.
 ```
-adb shell appops set com.androidremote PROJECT_MEDIA allow
+adb shell appops set io.github.dolujic80.androidremote PROJECT_MEDIA allow
 ```
 
 From then on, sharing starts at boot, restarts within about 30 seconds if it stops, and never shows a prompt. Stopping it yourself (notification **Stop** or the app's button) pauses it until you start it again or reboot.
@@ -91,6 +91,22 @@ Put both devices on the same VPN (Tailscale, ZeroTier or WireGuard all work well
 - Wrong passwords are slowed down. Use the generated 10-character password, or something at least that strong, if the host can be reached from the internet.
 - Saved passwords are stored in the controller's private app storage.
 - APKs are signed with `app/androidremote-shared.keystore`. That key is **public on purpose**, so that builds from anywhere can update each other. If you distribute the app, sign it with your own key.
+
+## Private distribution through Google Play (Internal testing)
+
+For phones that can use Google Play, a private Internal testing track avoids the "unknown source" install flow
+(Samsung's Auto Blocker, Play Protect warnings) and gives automatic updates, without making the app public.
+See `play/` for the privacy policy, store texts, declaration answers and step-by-step instructions
+(`play/KORACI.md`). The Play upload key is **never** in this repository; build the bundle with it supplied
+through the environment:
+
+```sh
+UPLOAD_KEYSTORE_FILE=/path/upload-keystore.jks UPLOAD_KEYSTORE_PASSWORD=... UPLOAD_KEY_PASSWORD=... \
+  ./gradlew bundleRelease          # app/build/outputs/bundle/release/app-release.aab
+```
+
+Without those variables, release builds are signed with the shared key in `app/` (fine for installing directly,
+not for Play). The app's installed id is `io.github.dolujic80.androidremote` (override with `-PappId=`).
 
 ## Build
 

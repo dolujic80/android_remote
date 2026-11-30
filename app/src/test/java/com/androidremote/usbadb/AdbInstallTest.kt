@@ -11,13 +11,13 @@ class AdbInstallTest {
     @Test
     fun readsInstalledVersionFromDumpsys() {
         val dump = "Packages:\n  Package [com.androidremote] (abc):\n    versionCode=2 minSdk=26 targetSdk=35\n    versionName=1.1"
-        assertEquals(2L, AdbInstall.installedVersion { dump })
+        assertEquals(2L, AdbInstall.installedVersion("com.androidremote") { dump })
     }
 
     @Test
     fun missingPackageGivesNull() {
-        assertNull(AdbInstall.installedVersion { "Unable to find package: com.androidremote" })
-        assertNull(AdbInstall.installedVersion { "" })
+        assertNull(AdbInstall.installedVersion("com.androidremote") { "Unable to find package: com.androidremote" })
+        assertNull(AdbInstall.installedVersion("com.androidremote") { "" })
     }
 
     @Test

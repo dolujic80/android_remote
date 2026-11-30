@@ -276,6 +276,16 @@ class ScreenShareService : Service(), ScreenEncoder.Listener, StreamServer.Callb
     override fun onControlMessage(message: Message): String? {
         val input = RemoteInputService.instance
         val noControl = "Remote control is off on this device: enable the Android Remote accessibility service."
+        // Everything that works through the Accessibility service needs the owner's consent on this phone.
+        val actionId = if (message.type == Protocol.MSG_ACTION) message.reader().readInt() else -1
+        val usesAccessibility = when (message.type) {
+            Protocol.MSG_GESTURE, Protocol.MSG_TEXT, Protocol.MSG_KEY, Protocol.MSG_UNLOCK -> true
+            Protocol.MSG_ACTION -> actionId !in listOf(Protocol.ACTION_VOLUME_UP, Protocol.ACTION_VOLUME_DOWN, Protocol.ACTION_WAKE)
+            else -> false
+        }
+        if (usesAccessibility && !settings.accessibilityConsent) {
+            return "Remote control is off on this phone until its owner accepts the Accessibility notice in Android Remote."
+        }
         when (message.type) {
             Protocol.MSG_GESTURE -> {
                 input ?: return noControl

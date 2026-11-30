@@ -3,16 +3,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The Play upload key is private and never committed: it comes from the environment or Gradle properties.
+fun secret(name: String): String? = (findProperty(name) as String?) ?: System.getenv(name)
+val uploadKeystore = secret("UPLOAD_KEYSTORE_FILE")
+
 android {
+    // Code lives under this package; the installed app's id (below) is separate and permanent once on Play.
     namespace = "com.androidremote"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.androidremote"
+        applicationId = (findProperty("appId") as String?) ?: "io.github.dolujic80.androidremote"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 11
-        versionName = "1.10"
+        targetSdk = 36
+        versionCode = 12
+        versionName = "1.11"
     }
 
     signingConfigs {
@@ -24,6 +29,14 @@ android {
             keyAlias = "androidremote"
             keyPassword = "androidremote"
         }
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = secret("UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = secret("UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = secret("UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -34,7 +47,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("shared")
+            // With the private upload key available the build is signed for Play; otherwise the shared key keeps
+            // local and CI builds working.
+            signingConfig = signingConfigs.getByName(if (uploadKeystore != null) "upload" else "shared")
         }
     }
 

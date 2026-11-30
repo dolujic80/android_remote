@@ -134,8 +134,8 @@ class UsbSetupActivity : Activity() {
                 val shell: (String) -> String = { client.shell(it) }
                 installIfNeeded(client, shell)
                 show("Granting permissions…")
-                AdbGrants.apply(launchApp = true, shell = shell)
-                if (AdbGrants.isCaptureGranted(shell = shell)) {
+                AdbGrants.apply(packageName, launchApp = true, shell = shell)
+                if (AdbGrants.isCaptureGranted(packageName, shell)) {
                     show(
                         "Done! The other phone now starts sharing by itself, with no prompt, " +
                         "and remote control is switched on.\n\nYou can unplug it and turn USB debugging off."
@@ -161,7 +161,7 @@ class UsbSetupActivity : Activity() {
         show("Connected. Checking the other phone…")
         @Suppress("DEPRECATION")
         val ours = packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
-        val theirs = AdbInstall.installedVersion(shell = shell)
+        val theirs = AdbInstall.installedVersion(packageName, shell)
         if (theirs != null && theirs >= ours) return
 
         val apk = File(applicationInfo.sourceDir)

@@ -33,6 +33,11 @@ class HostSettings(context: Context) {
         get() = prefs.getBoolean("unattended", false)
         set(value) = prefs.edit().putBoolean("unattended", value).apply()
 
+    /** The owner accepted the in-app Accessibility notice (Google Play requires it). Remote control is off without it. */
+    var accessibilityConsent: Boolean
+        get() = prefs.getBoolean("accessibilityConsent", false)
+        set(value) = prefs.edit().putBoolean("accessibilityConsent", value).apply()
+
     var keepAwake: Boolean
         get() = prefs.getBoolean("keepAwake", true)
         set(value) = prefs.edit().putBoolean("keepAwake", value).apply()

@@ -3,7 +3,7 @@ package com.androidremote.host
 /** Helpers for putting this app on another phone through its ADB shell. */
 object AdbInstall {
     /** versionCode of [pkg] on the target, or null if it isn't installed. */
-    fun installedVersion(pkg: String = AdbGrants.PACKAGE, shell: (String) -> String): Long? =
+    fun installedVersion(pkg: String, shell: (String) -> String): Long? =
         Regex("versionCode=(\\d+)").find(shell("dumpsys package $pkg"))?.groupValues?.get(1)?.toLongOrNull()
 
     /** True when `cmd package install` reported success. */

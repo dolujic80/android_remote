@@ -1,5 +1,6 @@
 package com.androidremote.client
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -84,6 +85,12 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
         setupTextInput()
         setupWindow()
         connect()
+        if (Build.VERSION.SDK_INT >= 33) {
+            // From Android 16 (target 36) onBackPressed() is no longer called; forward Back to the remote phone here.
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                if (connection != null) action(Protocol.ACTION_BACK) else finish()
+            }
+        }
     }
 
     private fun setupWindow() {
@@ -213,8 +220,7 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
         if (textInput.hasFocus() && textBar.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
         val c = connection ?: return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) {
-            return if (event.keyCode == KeyEvent.KEYCODE_BACK) super.dispatchKeyEvent(event) else
-                event.isPrintingKey || event.keyCode in HANDLED_KEYS || super.dispatchKeyEvent(event)
+            return event.isPrintingKey || event.keyCode in HANDLED_KEYS || super.dispatchKeyEvent(event)
         }
         when (event.keyCode) {
             KeyEvent.KEYCODE_DEL -> c.sendKey(Protocol.KEY_BACKSPACE)
@@ -232,6 +238,9 @@ class RemoteActivity : Activity(), RemoteConnection.Listener, SurfaceHolder.Call
         return true
     }
 
+    // Android 8-12 (API < 33) have no OnBackInvokedDispatcher; from Android 13 the callback registered in
+    // onCreate handles Back, and this is no longer called.
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("Back is forwarded to the remote device")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {

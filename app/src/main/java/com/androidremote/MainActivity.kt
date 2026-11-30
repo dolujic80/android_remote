@@ -90,6 +90,7 @@ class MainActivity : Activity() {
             }
         }
         handleSetupIntent(intent)
+        if (!settings.accessibilityConsent) showAccessibilityDisclosure()
         findViewById<View>(R.id.copyAdb).setOnClickListener {
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("ADB command", Unattended.adbCommand(this)))
@@ -126,7 +127,7 @@ class MainActivity : Activity() {
         shareButton.setOnClickListener {
             if (ScreenShareService.running) ScreenShareService.stop(this) else startSharing()
         }
-        controlButton.setOnClickListener { openAccessibilitySettings() }
+        controlButton.setOnClickListener { ensureConsent { openAccessibilitySettings() } }
         findViewById<View>(R.id.newPassword).setOnClickListener {
             settings.password = HostSettings.generatePassword()
             renderHost()
@@ -252,7 +253,7 @@ class MainActivity : Activity() {
                 "4. Keep that code on screen, pull down the Android Remote notification, tap “Enter pairing code” and type it.\n\n" +
                 "When it says Done, you can turn Wireless debugging off again."
             )
-            .setPositiveButton("Start") { _, _ -> startAdbSetup() }
+            .setPositiveButton("Start") { _, _ -> ensureConsent { startAdbSetup() } }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -279,12 +280,9 @@ class MainActivity : Activity() {
 
     private fun openBatterySettings() {
         try {
-            if (!Unattended.isIgnoringBatteryOptimizations(this)) {
-                @Suppress("BatteryLife")
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-            } else {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            }
+            // The list of apps; pick Android Remote and choose "Don't optimize". (The one-tap request dialog
+            // needs a permission that Google Play restricts.)
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
@@ -333,6 +331,30 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Screen capture permission denied.", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    /**
+     * The in-app notice Google Play requires before the Accessibility service is used: it says what the
+     * service can access and why, and needs an explicit tap to agree.
+     */
+    private fun showAccessibilityDisclosure(onAccept: () -> Unit = {}) {
+        AlertDialog.Builder(this)
+            .setTitle("Allow remote control of this phone?")
+            .setMessage(R.string.accessibility_disclosure)
+            .setCancelable(false)
+            .setPositiveButton("I agree") { _, _ ->
+                settings.accessibilityConsent = true
+                renderHost()
+                onAccept()
+            }
+            .setNegativeButton("No thanks") { _, _ ->
+                Toast.makeText(this, "Remote control stays off. You can still watch and control other phones.", Toast.LENGTH_LONG).show()
+            }
+            .show()
+    }
+
+    private fun ensureConsent(then: () -> Unit) {
+        if (settings.accessibilityConsent) then() else showAccessibilityDisclosure(then)
     }
 
     private fun openAccessibilitySettings() {
