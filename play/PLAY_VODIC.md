@@ -6,7 +6,7 @@ Oznake: ✅ = pročitano izravno na Googleovoj stranici u toj sesiji; ⚠️ = n
 ## 1. Stanje projekta
 - Repozitorij: `dolujic80/android_remote`, grana `ccr-06671726-uxqu9w`. Aplikacija: jedan APK za dijeljenje zaslona
   i daljinsko upravljanje (view + dodir + tipkanje), ADB-postavljanje bez PC-a, otključavanje uzorkom.
-- Verzija 1.11 (versionCode 12), `targetSdk`/`compileSdk` 36, `minSdk` 26.
+- Verzija 1.12 (versionCode 13), `targetSdk`/`compileSdk` 36, `minSdk` 26. Od 1.12 su uklonjene tri neželjene dozvole iz biblioteke (`WRITE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE`, `READ_PHONE_STATE`); ostaje 9 dozvola.
 - `applicationId`: `io.github.dolujic80.androidremote` (kod i dalje u paketu `com.androidremote`; prepisuje se s
   `-PappId=...`). **Postaje trajan kad se prvi put učita u Play.**
 - Mape: `play/PRIVACY_POLICY.md`, `play/LISTING.md`, `play/DECLARATIONS.md`, `play/KORACI.md`, ovaj vodič.
@@ -42,6 +42,7 @@ Da, ako se koristi samo **Internal testing** i nikad se ne objavi u **Production
   postavki aplikacije.
 - ✅ Osobni računi otvoreni nakon 13. 11. 2023.: za **Production** treba zatvoreni test s 12 testera 14 dana
   neprekidno. Za Internal testing to ne vrijedi.
+- ✅ **Data safety:** aplikacije koje su isključivo na Internal testing kanalu izuzete su od obrasca (obavezan je za zatvoreno, otvoreno i produkcijsko testiranje).
 - ✅ **Ciljni API:** od 31. 8. 2026. nove aplikacije i nadogradnje moraju ciljati Android 16 (API 36).
 - ✅ **Accessibility API:** aplikacija koja nije alat za osobe s invaliditetom mora imati **izričito objašnjenje i
   pristanak unutar aplikacije** (u normalnoj upotrebi, ne samo u opisu ili politici; zasebno od drugih obavijesti; uz
@@ -49,7 +50,7 @@ Da, ako se koristi samo **Internal testing** i nikad se ne objavi u **Production
   Autonomne radnje su zabranjene; deterministička automatizacija po pravilima dopuštena je. Ugrađeno: prozor "I agree"
   na prvom pokretanju, a na uređaju koji se kontrolira upravljanje ne radi dok ga vlasnik ne prihvati.
 - Usluge u prednjem planu (`mediaProjection`, `dataSync`) treba obrazložiti u izjavama uz video.
-- Izbačena je ograničena dozvola `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (gumb otvara popis aplikacija).
+- Izbačena je ograničena dozvola `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (gumb otvara popis aplikacija). Uklonjene su i tri dozvole koje je u manifest dodala biblioteka `libadb-android` (nema ciljni API, pa ih spajanje manifesta "podrazumijeva"); aplikacija ih ne koristi.
 - Treba **javni URL politike privatnosti** (gist, GitHub Pages ili Google Sites) s tvojim kontakt e-mailom.
 - Odgovori za izjave (Accessibility, usluge u prednjem planu, sigurnost podataka) su u `play/DECLARATIONS.md`.
 - **Rizik koji ne mogu ukloniti:** funkcije koje aplikacija sama sebi dodjeljuje dozvole preko Wireless debugginga/USB-a,
