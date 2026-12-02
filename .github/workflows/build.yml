@@ -34,6 +34,41 @@ jobs:
           echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
           echo "UPLOAD_KEYSTORE_FILE=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
 
+      # Fails within seconds, with a plain explanation, if the secrets do not open the key (instead of a Gradle
+      # failure two minutes later). Prints no secret value.
+      - name: Check the Play upload key
+        if: ${{ env.UPLOAD_KEYSTORE_FILE != '' }}
+        run: |
+          fail() { echo "::error title=Ključ za učitavanje::$1"; exit 1; }
+          warn() { echo "::warning title=Ključ za učitavanje::$1"; }
+
+          for name in UPLOAD_KEYSTORE_PASSWORD UPLOAD_KEY_PASSWORD UPLOAD_KEY_ALIAS; do
+            value="${!name}"
+            [ -n "$value" ] || fail "Tajna $name je prazna ili ne postoji."
+            case "$value" in
+              [[:space:]]*|*[[:space:]]) fail "Tajna $name ima razmak ili novi redak na početku ili kraju. Unesi je ponovno, samo vrijednost." ;;
+            esac
+          done
+
+          # The key is a PKCS12 file, where the key password is the store password.
+          [ "$UPLOAD_KEYSTORE_PASSWORD" = "$UPLOAD_KEY_PASSWORD" ] \
+            || fail "UPLOAD_KEYSTORE_PASSWORD i UPLOAD_KEY_PASSWORD moraju biti jednake. Jedna od njih je pogrešno unesena."
+          for name in UPLOAD_KEYSTORE_PASSWORD UPLOAD_KEY_PASSWORD; do
+            case "${!name}" in
+              *[!A-Za-z0-9]*) warn "Tajna $name sadrži znakove koji nisu slova ni brojke (razmak, dvotočka, zagrada...). Provjeri da nisi kopirao oznaku ili dio retka." ;;
+            esac
+          done
+
+          if ! out=$(keytool -list -keystore "$UPLOAD_KEYSTORE_FILE" -storepass:env UPLOAD_KEYSTORE_PASSWORD -alias "$UPLOAD_KEY_ALIAS" 2>&1); then
+            case "$out" in
+              *"password was incorrect"*|*"tampered"*) fail "UPLOAD_KEYSTORE_PASSWORD ne otvara ključ: lozinka je pogrešna." ;;
+              *"does not exist"*) fail "U ključu nema aliasa koji piše u tajni UPLOAD_KEY_ALIAS." ;;
+              *) fail "Ključ se ne može pročitati: tajna UPLOAD_KEYSTORE_BASE64 je vjerojatno nepotpuna ili oštećena." ;;
+            esac
+          fi
+          echo "Ključ za učitavanje je ispravan."
+          echo "$out" | grep -i "fingerprint"
+
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
