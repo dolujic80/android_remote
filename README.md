@@ -105,6 +105,10 @@ UPLOAD_KEYSTORE_FILE=/path/upload-keystore.jks UPLOAD_KEYSTORE_PASSWORD=... UPLO
   ./gradlew bundleRelease          # app/build/outputs/bundle/release/app-release.aab
 ```
 
+GitHub Actions can build the signed bundle too: with the four secrets described in `play/CI_TAJNE.md` the workflow
+produces the artifact `AndroidRemote-play-bundle`; without them, only the APK is built. Gradle refuses
+`bundleRelease` without the upload key.
+
 Without those variables, release builds are signed with the shared key in `app/` (fine for installing directly,
 not for Play). The app's installed id is `io.github.dolujic80.androidremote` (override with `-PappId=`).
 

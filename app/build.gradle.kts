@@ -63,6 +63,18 @@ android {
     }
 }
 
+// A bundle for Google Play must be signed with the private upload key, never with the shared public one.
+tasks.configureEach {
+    if (name == "bundleRelease") {
+        doFirst {
+            check(uploadKeystore != null) {
+                "bundleRelease needs the Play upload key: set UPLOAD_KEYSTORE_FILE, UPLOAD_KEYSTORE_PASSWORD, " +
+                    "UPLOAD_KEY_PASSWORD and UPLOAD_KEY_ALIAS (see play/CI_TAJNE.md)."
+            }
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)

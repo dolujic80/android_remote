@@ -5,9 +5,19 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Empty when the repository has no such secrets, or when the run comes from a fork's pull request.
+      # See play/CI_TAJNE.md for how to create them.
+      UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+      UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+      UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+      UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -15,8 +25,28 @@ jobs:
           distribution: temurin
           java-version: 17
       # The Android SDK is preinstalled on GitHub's Ubuntu runners (ANDROID_HOME).
+
+      # With the secrets present (never for pull requests) the Play upload key is written to a temporary file
+      # that Gradle picks up through UPLOAD_KEYSTORE_FILE.
+      - name: Prepare the Play upload key
+        if: ${{ github.event_name != 'pull_request' && env.UPLOAD_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+          echo "UPLOAD_KEYSTORE_FILE=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
+
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      # A bundle for Google Play is only built with the private upload key (Gradle refuses otherwise).
+      - name: Build the Play bundle
+        if: ${{ env.UPLOAD_KEYSTORE_FILE != '' }}
+        run: |
+          ./gradlew bundleRelease --no-daemon
+          {
+            echo "### Play bundle signed with"
+            keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -E "Owner|SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: AndroidRemote-apk
@@ -26,3 +56,15 @@ jobs:
           name: manifest-merger-release-report
           path: app/build/outputs/logs/manifest-merger-release-report.txt
           if-no-files-found: warn
+      - name: Keep the Play bundle
+        if: ${{ env.UPLOAD_KEYSTORE_FILE != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AndroidRemote-play-bundle
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove the upload key from the runner
+        if: ${{ always() && env.UPLOAD_KEYSTORE_FILE != '' }}
+        run: rm -f "$UPLOAD_KEYSTORE_FILE"
