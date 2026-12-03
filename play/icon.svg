@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="14 14 80 80">
+  <!-- Same artwork as app/src/main/res/drawable/ic_launcher_foreground.xml on the launcher_bg colour,
+       cropped closer than the adaptive-icon safe zone because Play masks the 512x512 icon itself. -->
+  <rect x="14" y="14" width="80" height="80" fill="#2E7D6B"/>
+  <path fill="#9FE3D2" d="M30,32h22a4,4 0,0 1,4 4v38a4,4 0,0 1,-4 4h-22a4,4 0,0 1,-4 -4v-38a4,4 0,0 1,4 -4z"/>
+  <path fill="#FFFFFF" d="M56,30h22a4,4 0,0 1,4 4v40a4,4 0,0 1,-4 4h-22a4,4 0,0 1,-4 -4v-40a4,4 0,0 1,4 -4z"/>
+  <path fill="#2E7D6B" d="M56,36h22v34h-22z"/>
+  <path fill="#FFFFFF" d="M62,44l12,8l-5.5,1.5l3,6l-2.5,1.2l-3,-6l-4,3.8z"/>
+</svg>

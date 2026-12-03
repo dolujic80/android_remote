@@ -64,6 +64,7 @@ class MainActivity : Activity() {
         store = DeviceStore(this)
         discovery = Discovery(this) { nearby = it; renderDevices() }
 
+        findViewById<TextView>(R.id.appVersion).text = AppVersion.label(this)
         shareStatus = findViewById(R.id.shareStatus)
         shareButton = findViewById(R.id.shareButton)
         passwordView = findViewById(R.id.password)
